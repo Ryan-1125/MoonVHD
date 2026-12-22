@@ -1,11 +1,80 @@
 # MoonVHD
 
-经典 VHD 库原型。local/moonvhd 是临时模块名。当前仅提供 checksum_valid 与 sector_present，校验和通过不能证明结构有效。使用 MoonBit 工具链（本地 moon 0.1.20261020）在仓库根目录运行以下命令复现测试。
+用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
+
+## 从源码运行
+
+准备 MoonBit 工具链、系统 C 编译器和 Node.js 22（生成样本和集成测试）。Windows 本地使用 moon 0.1.20261020、moonc 0.10.16。源码尚未发布到 Mooncakes，模块名暂为 local/moonvhd。在本仓库根目录运行以下命令。
 
 ```sh
 moon check --target native
 moon build --target native
 moon test --target native
+node scripts/verify.mjs
 ```
 
-[调研与验收计划](PLAN.md)
+最后两行应分别报告 fixed 和 dynamic 各验证 32768 个扇区。测试在 _build 下创建独立临时目录并清理。若已安装支持 vpc 和 force_size 的 qemu-img，运行 `node scripts/verify.mjs --qemu`，可额外验证 QEMU 生成的两类镜像，并让 QEMU 反解本库生成及修改后的镜像。Linux CI 启用这一选项。QEMU 只用于对照测试。
+
+## 三个可复现场景
+
+以下命令在项目根目录依次运行。先确保没有同名样本，CLI 会拒绝覆盖已有输出。
+
+### 1. 备份 RAW 并还原
+
+生成一个 4 MiB 样本，仅第 4095 号扇区填入 0x41。分别生成两类镜像，将动态镜像还原后与原件逐字节比较。
+
+```sh
+node -e "require('fs').writeFileSync('demo.raw',Buffer.alloc(4194304).fill(65,4095*512,4096*512),{flag:'wx'})"
+moon run cmd --target native -- fixed demo.raw demo-fixed.vhd
+moon run cmd --target native -- dynamic demo.raw demo.vhd
+moon run cmd --target native -- raw demo.vhd restored.raw
+node -e "const f=require('fs');require('assert')(f.readFileSync('restored.raw').equals(f.readFileSync('demo.raw')))"
+```
+
+固定镜像为 4194816 字节。动态镜像跳过全零的第二块，大小为 2100224 字节。
+
+### 2. 提取跨块扇区
+
+从零起算的 LBA 4095 开始读取两扇区。输出共 1024 字节，前半为 0x41，后半为零。
+
+```sh
+moon run cmd --target native -- read demo.vhd 4095 2 pair.raw
+node -e "require('assert')(require('fs').readFileSync('pair.raw').equals(Buffer.alloc(1024).fill(65,0,512)))"
+```
+
+### 3. 将提取结果写到新位置并另存
+
+把上述两扇区复制到 LBA 4096 开始的位置，重新读取并核对。原始 demo.vhd 保持不变。
+
+```sh
+moon run cmd --target native -- patch demo.vhd 4096 pair.raw changed.vhd
+moon run cmd --target native -- read changed.vhd 4096 2 copied.raw
+node -e "const f=require('fs');require('assert')(f.readFileSync('copied.raw').equals(f.readFileSync('pair.raw')))"
+```
+
+## 库接口
+
+同模块下的调用包在 moon.pkg 添加 `import { "local/moonvhd" }`。例如从内存镜像取一个逻辑扇区，底层回调参数为字节偏移和字节数。
+
+```moonbit
+fn sector(image : Bytes, lba : Int64) -> Bytes raise {
+  let disk = @moonvhd.open_disk(image.length().to_int64(), (pos, n) => {
+    let p = pos.to_int()
+    image[p:p+n].to_owned()
+  })
+  disk.read_sectors(lba, 1)
+}
+```
+
+- `open_disk` 检查元数据、BAT 范围和物理块重叠。读取回调须返回恰好指定长度，且源在使用期间不可变化。文件后端请保持 Int64 偏移。
+- `create_disk` 接收 RAW 字节长度、格式、读取及写入回调。写入回调须支持随机定位，每次完整写入或抛错。
+- `Disk::write_sectors` 重建同类型镜像并生成新 UUID。两种写入接口均要求独立空输出，返回物理长度，失败后丢弃输出。详见[公开接口](pkg.generated.mbti)和[测试](disk_wbtest.mbt)。
+
+## 支持范围
+
+- 非空、512 字节对齐，容量上限 2 TiB 减 512 字节。单次库读取 1 至 4096 扇区。CLI 分批导出，patch 输入最多 16 MiB。稀疏镜像展开时请预留完整逻辑容量。
+- 动态块大小为 512 字节至 32 MiB 的二次幂，写出固定使用 2 MiB。BAT 最多 16 MiB，偏移排序另需内存。严格要求首尾 footer 一致、常规元数据顺序，读取遇到位图标空但存在非零数据时返回错误。
+- 不支持 VHDX、差分父链、保存状态、511 字节 footer 或文件系统解析。修改会遍历整个逻辑磁盘，不保留原始布局和自定义元数据。
+- 格式逻辑由 MoonBit 实现。native CLI 的 [C 适配层](cmd/files.c) 负责文件操作和失败退出。请使用可信本地目录。临时文件名为目标名追加 .moonvhd.tmp，刷新并检查长度和 VHD 元数据后关闭发布。Unix 需要硬链接支持。意外中断可能遗留临时文件，不提供断电持久性保证。
+
+[调研、参考范围与验证状态](PLAN.md) · [变更记录](CHANGELOG.md) · 项目许可证待所有者确定。

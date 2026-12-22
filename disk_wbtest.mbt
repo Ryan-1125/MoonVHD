@@ -85,3 +85,24 @@ test "64-bit byte offset with virtual fixed source" {
   })
   assert_eq(disk.read_sectors(8388608, 1)[0], 1)
 }
+
+///|
+test "write into a sparse partial final block and restore the hole" {
+  let len = 2097664L
+  let sparse : FixedArray[Byte] = FixedArray::make(2560, 0)
+  let size = create_disk(len, Dynamic, (_, n) => Bytes::make(n, 0), (p, b) => {
+    sparse.blit_from_bytes(p.to_int(), b, 0, b.length())
+  })
+  assert_eq(size, 2560L)
+  let disk = parse(sparse)
+  let updated : FixedArray[Byte] = FixedArray::make(2100224, 0)
+  let sector = Bytes::make(512, 42)
+  let written = disk.write_sectors(4096, sector, (p, b) => {
+    updated.blit_from_bytes(p.to_int(), b, 0, b.length())
+  })
+  assert_eq(written, 2100224L)
+  assert_eq(disk.read_sectors(4096, 1), Bytes::make(512, 0))
+  let copy = parse(updated)
+  assert_eq(copy.read_sectors(4096, 1), sector)
+  assert_eq(copy.write_sectors(4096, Bytes::make(512, 0), (_, _) => ()), 2560L)
+}

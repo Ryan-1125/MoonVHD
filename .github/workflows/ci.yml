@@ -1,0 +1,21 @@
+name: MoonVHD
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit and QEMU tools
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils
+      - run: moonc -v
+      - run: moon check --target native
+      - run: moon build --target native
+      - run: moon test --target native
+      - run: node scripts/verify.mjs --qemu
