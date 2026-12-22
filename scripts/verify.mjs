@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 
-const exe = resolve("_build/native/debug/build/cmd/cmd" + (process.platform === "win32" ? ".exe" : ""));
+import { executable as exe } from "./native.mjs";
 const cwd = mkdtempSync(resolve("_build/check-"));
 const qemuIO = process.argv.includes("--qemu-io");
 const qemu = qemuIO || process.argv.includes("--qemu");

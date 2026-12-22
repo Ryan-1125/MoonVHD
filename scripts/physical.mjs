@@ -9,7 +9,7 @@ const block = 2 ** 21, boundary = 2 ** 32, tail = 3 * 512;
 const last = boundary + block, size = last + tail;
 const free = statfsSync("_build");
 assert(free.bavail * free.bsize >= 10 * 2 ** 30, "need 10 GiB free in _build");
-const cli = resolve("_build/native/debug/build/cmd/cmd" + (process.platform === "win32" ? ".exe" : ""));
+import { executable as cli } from "./native.mjs";
 const img = process.env.QEMU_IMG ? resolve(process.env.QEMU_IMG) : "qemu-img";
 const dir = mkdtempSync(resolve("_build/physical-"));
 const path = name => resolve(dir, name);
