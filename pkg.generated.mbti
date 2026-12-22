@@ -2,10 +2,32 @@
 package "local/moonvhd"
 
 // Values
+pub fn checksum_valid(Bytes) -> Bool
+
+pub fn create_disk(Int64, Format, (Int64, Int32) -> Bytes raise, (Int64, Bytes) -> Unit raise) -> Int64 raise
+
+pub fn open_disk(Int64, (Int64, Int32) -> Bytes raise) -> Disk raise
+
+pub fn sector_present(Bytes, Int32) -> Bool?
 
 // Errors
+pub suberror VhdError {
+  Invalid(String)
+}
 
 // Types and methods
+pub struct Disk {
+  size : Int64
+  format : Format
+  // private fields
+}
+pub fn Disk::read_sectors(Self, Int64, Int32) -> Bytes raise
+pub fn Disk::write_sectors(Self, Int64, Bytes, (Int64, Bytes) -> Unit raise) -> Int64 raise
+
+pub(all) enum Format {
+  Fixed
+  Dynamic
+}
 
 // Type aliases
 
