@@ -41,11 +41,11 @@ int mv_read(int slot, int64_t offset, unsigned char *buf, int n) {
 
 int mv_write(int64_t offset, const unsigned char *buf, int n) {
     return !seek64(files[2], offset, SEEK_SET) &&
-           fwrite(buf, 1, n, files[2]) == (size_t)n;
+           fwrite(buf, 1, n, files[2]) == (size_t)n && !ferror(files[2]);
 }
 
 int64_t mv_length(void) {
-    if (fflush(files[2]) || seek64(files[2], 0, SEEK_END)) return -1;
+    if (fflush(files[2]) || ferror(files[2]) || seek64(files[2], 0, SEEK_END)) return -1;
     return tell64(files[2]);
 }
 

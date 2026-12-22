@@ -1,5 +1,5 @@
 name: MoonVHD
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,6 @@ jobs:
       - run: moon build --target native
       - run: moon test --target native
       - run: node scripts/verify.mjs --qemu --qemu-io
+      - name: Verify physical offsets above 4 GiB
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/physical.mjs --qemu

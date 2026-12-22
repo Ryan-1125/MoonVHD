@@ -109,6 +109,61 @@ function compare(name, expected) {
     assert.fail(name + " mismatch at LBA " + Math.floor(i / 512));
   }
 }
+function damageTests(original) {
+  function damage(name, change) {
+    const bad = Buffer.from(original);
+    change(bad);
+    write(name + ".vhd", bad);
+    reject("raw", name + ".vhd", "bad.raw");
+    compare(name + ".vhd", bad);
+  }
+  // Recompute checksum to reach structural validation rather than checksum rejection.
+  function header(name, edit) {
+    damage(name, data => {
+      const h = data.subarray(512, 1536);
+      edit(h);
+      h.writeUInt32BE(0, 36);
+      h.writeUInt32BE(~h.reduce((a, b) => a + b, 0) >>> 0, 36);
+    });
+  }
+  header("unaligned", h => h.writeBigUInt64BE(1537n, 16));
+  header("oversized", h => h.writeUInt32BE(0xffffffff, 28));
+  header("block-size", h => h.writeUInt32BE(1536, 32));
+  header("short-table", h => h.writeUInt32BE(7, 28));
+  damage("overlap", b => b.copy(b, 1540, 1536, 1540));
+  damage("metadata", b => b.writeUInt32BE(3, 1536));
+  damage("outside", b => b.writeUInt32BE(0xfffffffe, 1536));
+  damage("footer-copy", b => { b[68] ^= 1; });
+  // This fails after 14 MiB have already been exported. No partial output may survive.
+  damage("late", b => {
+    const lastBitmap = b.readUInt32BE(1536 + 7 * 4) * 512;
+    b[lastBitmap + 511] &= 0xfe;
+  });
+  reject("patch", "late.vhd", "0", "patch.bin", "late-out.vhd");
+}
+
+function outputTests(src, original) {
+  const sentinel = Buffer.from("retain me");
+  write("busy.raw.moonvhd.tmp", sentinel);
+  run(exe, ["raw", src, "busy.raw"], false);
+  compare("busy.raw.moonvhd.tmp", sentinel);
+  assert(!existsSync(file("busy.raw")));
+  write("existing.raw", sentinel);
+  run(exe, ["raw", src, "existing.raw"], false);
+  compare("existing.raw", sentinel);
+  assert(!existsSync(file("existing.raw.moonvhd.tmp")));
+  write("odd.bin", Buffer.alloc(513));
+  reject("patch", src, "0", "odd.bin", "odd.vhd");
+  if (process.platform === "linux") {
+    // Limit just this child's output to 1 MiB and turn SIGXFSZ into an I/O error.
+    run("bash", ["-c", 'trap "" XFSZ; ulimit -f 1024 || exit 2; exec "$@"',
+        "limit", exe, "raw", src, "limited.raw"], false);
+    assert(!existsSync(file("limited.raw")));
+    assert(!existsSync(file("limited.raw.moonvhd.tmp")));
+  }
+  compare(src, original);
+}
+
 function reject(...args) {
   run(exe, args, false);
   assert(!existsSync(file(args.at(-1) + ".moonvhd.tmp")));
@@ -142,11 +197,8 @@ try {
     reject("patch", src, "32767", "patch.bin", "bad.vhd");
     write("short.vhd", before.subarray(0,-512));
     reject("raw", "short.vhd", "bad.raw");
-    if (mode === "dynamic") {
-      before.copy(before, 1540, 1536, 1540);
-      write("overlap.vhd", before);
-      reject("raw", "overlap.vhd", "bad.raw");
-    }
+    outputTests(src, before);
+    if (mode === "dynamic") damageTests(before);
     if (qemu) checkQemu(mode, src, out, raw, expected);
     console.log(mode + ": 32768 sectors verified" + (qemu ? " with QEMU" : " locally"));
   }

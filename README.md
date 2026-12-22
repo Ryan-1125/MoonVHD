@@ -27,6 +27,12 @@ node scripts/verify.mjs --qemu --qemu-io
 
 Windows 上使用 QEMU 11.2.0 验证了 fixed 和 dynamic 的双向转换、跨块修改另存、非整块末尾及 5 GiB 稀疏镜像的高位逻辑扇区。测试会核对 qemu-img info 的虚拟容量，并比较实际字节。需要精确保留 RAW 长度时，使用 `qemu-img convert -f raw -O vpc -o subformat=dynamic,force_size=on in.raw out.vhd`。省略 force_size 时，QEMU 可能按 CHS 扩容，解包后会包含末尾补零。
 
+### 真实文件偏移超过 4 GiB 的测试
+
+完成 native 构建后运行 `node scripts/physical.mjs --qemu`。脚本要求 _build 所在文件系统至少有 10 GiB 可用空间，并支持超过 4 GiB 的单文件。脚本逐块写满 RAW，依次生成 fixed 和 dynamic 文件，从 BAT 计算动态数据的实际位置，核对文件尾、跨界读取、高位标记和低位数据，再调用 qemu-img compare 比较整盘。测试结束自动清理临时文件。省略 --qemu 可仅运行本地检查。GitHub Actions 手动触发时包含该项。
+
+常规集成测试还覆盖校验和有效但字段损坏的动态头、越界及重叠 BAT、后段位图与数据不符、已有临时文件和输出冲突。Linux 上额外限制子进程文件大小以触发写入失败。
+
 ## 三个可复现场景
 
 以下命令在项目根目录依次运行。先确保没有同名样本，CLI 会拒绝覆盖已有输出。

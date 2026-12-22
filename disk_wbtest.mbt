@@ -106,3 +106,55 @@ test "write into a sparse partial final block and restore the hole" {
   assert_eq(copy.read_sectors(4096, 1), sector)
   assert_eq(copy.write_sectors(4096, Bytes::make(512, 0), (_, _) => ()), 2560L)
 }
+
+///|
+test "stop immediately on partial output at every stage of dynamic creation" {
+  // Initial footer, header, bitmap, data, padding, BAT, final footer.
+  let offsets : Array[Int64] = [0, 512, 2048, 2560, 3072, 1536, 2099712]
+  for stage in 0..<offsets.length() {
+    let mut calls = 0
+    let sink : FixedArray[Byte] = FixedArray::make(2100224, 0x55)
+    let mut partial = 0
+    let result = Some(
+      create_disk(512, Dynamic, (_, n) => Bytes::make(n, 42), (p, b) => {
+        let index = calls
+        calls += 1
+        assert_eq(p, offsets[index])
+        if index == stage {
+          partial = b.length() / 2
+          sink.blit_from_bytes(p.to_int(), b, 0, partial)
+          assert_eq(sink[p.to_int() + partial], 0x55)
+          raise Invalid("injected short write")
+        }
+        sink.blit_from_bytes(p.to_int(), b, 0, b.length())
+      }),
+    ) catch {
+      Invalid("injected short write") => None
+      e => raise e
+    }
+    assert_true(result is None)
+    assert_eq(calls, stage + 1)
+    assert_true(partial > 0)
+  }
+}
+
+///|
+test "failed patch keeps the source readable and propagates the sink error" {
+  let disk = parse(fixture(Fixed))
+  let before = disk.read_sectors(0, 1)
+  let mut calls = 0
+  let result = Some(
+    disk.write_sectors(0, Bytes::make(512, 77), (p, _) => {
+      calls += 1
+      if p == disk.size {
+        raise Invalid("footer write failed")
+      }
+    }),
+  ) catch {
+    Invalid("footer write failed") => None
+    e => raise e
+  }
+  assert_true(result is None)
+  assert_eq(calls, 2)
+  assert_eq(disk.read_sectors(0, 1), before)
+}
