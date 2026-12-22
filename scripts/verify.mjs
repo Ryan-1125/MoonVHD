@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 
 const exe = resolve("_build/native/debug/build/cmd/cmd" + (process.platform === "win32" ? ".exe" : ""));
 const cwd = mkdtempSync(resolve("_build/check-"));
-const qemu = process.argv.includes("--qemu");
+const qemuIO = process.argv.includes("--qemu-io");
+const qemu = qemuIO || process.argv.includes("--qemu");
 function run(tool, args, ok = true) {
   const result = spawnSync(tool, args, {cwd, encoding: "utf8"});
   if (result.error) throw result.error;
@@ -13,7 +14,90 @@ function run(tool, args, ok = true) {
   return result.stdout;
 }
 const cli = (...args) => run(exe, args);
-const img = (...args) => run("qemu-img", args);
+const qemuExe = process.env.QEMU_IMG ? resolve(process.env.QEMU_IMG) : "qemu-img";
+const img = (...args) => run(qemuExe, args);
+
+function virtualSize(name) {
+  const info = JSON.parse(img("info", "-f", "vpc", "--output=json", name));
+  assert.equal(info.format, "vpc");
+  return info["virtual-size"];
+}
+
+function qemuDecode(name, expected) {
+  assert.equal(virtualSize(name), expected.length, name + " virtual size");
+  img("convert", "-f", "vpc", "-O", "raw", name, name + ".raw");
+  compare(name + ".raw", expected);
+}
+
+function checkQemu(mode, src, out, raw, expected) {
+  const ref = "ref-" + src;
+  img("convert", "-f", "raw", "-O", "vpc", "-o",
+      "subformat=" + mode + ",force_size=on", "源.raw", ref);
+  assert.equal(virtualSize(ref), raw.length);
+  cli("raw", ref, ref + ".decoded");
+  compare(ref + ".decoded", raw);
+  qemuDecode(src, raw);
+  qemuDecode(out, expected);
+
+  // Exercise the whole QEMU -> MoonVHD patch -> QEMU chain.
+  const original = read(ref);
+  cli("patch", ref, "4095", "patch.bin", "patched-" + ref);
+  compare(ref, original);
+  qemuDecode("patched-" + ref, expected);
+  const broken = Buffer.from(original);
+  broken[broken.length - 512 + 64] ^= 1;
+  write("broken-" + ref, broken);
+  reject("raw", "broken-" + ref, "invalid.raw");
+
+  // A single sector in the final block. QEMU may round up to a CHS boundary.
+  const tail = Buffer.alloc(4097 * 512);
+  tail.fill(0xa5, tail.length - 512);
+  const base = "tail-" + mode;
+  write(base + ".raw", tail);
+  cli(mode, base + ".raw", base + ".vhd");
+  qemuDecode(base + ".vhd", tail);
+  for (const force of [true, false]) {
+    const name = base + (force ? "-exact.vhd" : "-chs.vhd");
+    img("convert", "-f", "raw", "-O", "vpc", "-o",
+        "subformat=" + mode + (force ? ",force_size=on" : ""), base + ".raw", name);
+    const size = virtualSize(name);
+    assert(size >= tail.length && size <= tail.length + 68 * 512 && size % 512 === 0);
+    if (force) assert.equal(size, tail.length);
+    const padded = Buffer.alloc(size);
+    tail.copy(padded);
+    cli("raw", name, name + ".decoded");
+    compare(name + ".decoded", padded);
+    qemuDecode(name, padded);
+    console.log(name + ": 4097 -> " + size / 512 + " sectors verified");
+  }
+}
+
+function largeSparse() {
+  const size = 5 * 1024 ** 3;
+  img("create", "-f", "vpc", "-o", "subformat=dynamic,force_size=on", "large.vhd", "5G");
+  assert.equal(virtualSize("large.vhd"), size);
+  for (const lba of [8388608, size / 512 - 1]) {
+    cli("read", "large.vhd", String(lba), "1", lba + ".bin");
+    compare(lba + ".bin", Buffer.alloc(512));
+  }
+  if (qemuIO) {
+    const io = process.env.QEMU_IO ? resolve(process.env.QEMU_IO) : "qemu-io";
+    const marks = [[8388608, 0xa7], [size / 512 - 1, 0x6d]];
+    const commands = marks.flatMap(([lba, value]) =>
+      ["-c", "write -P " + value + " " + lba * 512 + " 512"]);
+    run(io, ["-f", "vpc", ...commands, "large.vhd"]);
+    for (const [lba, value] of marks) {
+      cli("read", "large.vhd", String(lba - 1), "2", lba + "-written.bin");
+      compare(lba + "-written.bin", Buffer.alloc(1024).fill(value, 512));
+    }
+    cli("read", "large.vhd", "0", "1", "first.bin");
+    compare("first.bin", Buffer.alloc(512));
+    console.log("qemu-io: nonzero markers above 32-bit byte offsets verified");
+  }
+  reject("read", "large.vhd", String(size / 512), "1", "past-end.bin");
+  console.log("5 GiB sparse VHD: 4 GiB offset, last sector and EOF verified");
+}
+
 const file = name => resolve(cwd, name);
 const read = name => readFileSync(file(name));
 const write = (name, data) => writeFileSync(file(name), data);
@@ -63,17 +147,10 @@ try {
       write("overlap.vhd", before);
       reject("raw", "overlap.vhd", "bad.raw");
     }
-    if (qemu) {
-      img("convert","-f","raw","-O","vpc","-o","subformat="+mode+",force_size=on","源.raw","ref-"+src);
-      cli("raw","ref-"+src,"ref-"+mode+".raw");
-      compare("ref-"+mode+".raw",raw);
-      for (const [name, want] of [[src, raw],[out, expected]]) {
-        img("convert","-f","vpc","-O","raw",name,name+".raw");
-        compare(name+".raw",want);
-      }
-    }
+    if (qemu) checkQemu(mode, src, out, raw, expected);
     console.log(mode + ": 32768 sectors verified" + (qemu ? " with QEMU" : " locally"));
   }
+  if (qemu) largeSparse();
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

@@ -13,7 +13,19 @@ moon test --target native
 node scripts/verify.mjs
 ```
 
-最后两行应分别报告 fixed 和 dynamic 各验证 32768 个扇区。测试在 _build 下创建独立临时目录并清理。若已安装支持 vpc 和 force_size 的 qemu-img，运行 `node scripts/verify.mjs --qemu`，可额外验证 QEMU 生成的两类镜像，并让 QEMU 反解本库生成及修改后的镜像。Linux CI 启用这一选项。QEMU 只用于对照测试。
+最后两行应分别报告 fixed 和 dynamic 各验证 32768 个扇区。测试在 _build 下创建独立临时目录并清理。若已安装支持 vpc 和 force_size 的 qemu-img，运行 `node scripts/verify.mjs --qemu`，可额外验证 QEMU 生成的两类镜像，并让 QEMU 反解本库生成及修改后的镜像。Linux CI 还使用 qemu-io 写入大偏移测试数据。QEMU 仅用于对照测试。
+
+### QEMU 互操作回归
+
+工具位于 PATH 时运行 `node scripts/verify.mjs --qemu --qemu-io`。如使用本地便携版，可用 PowerShell 指定可执行文件路径。
+
+```powershell
+$env:QEMU_IMG = "_build/qemu/bin/qemu-img.exe"
+$env:QEMU_IO = "_build/qemu/bin/qemu-io.exe"
+node scripts/verify.mjs --qemu --qemu-io
+```
+
+Windows 上使用 QEMU 11.2.0 验证了 fixed 和 dynamic 的双向转换、跨块修改另存、非整块末尾及 5 GiB 稀疏镜像的高位逻辑扇区。测试会核对 qemu-img info 的虚拟容量，并比较实际字节。需要精确保留 RAW 长度时，使用 `qemu-img convert -f raw -O vpc -o subformat=dynamic,force_size=on in.raw out.vhd`。省略 force_size 时，QEMU 可能按 CHS 扩容，解包后会包含末尾补零。
 
 ## 三个可复现场景
 

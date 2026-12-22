@@ -15,11 +15,18 @@
 | 范围 | 本地证据 | 尚待验证 |
 |---|---|---|
 | Footer、header、BAT、位图 | 8 项 MoonBit 测试覆盖校验、位序、篡改、偏移、短读和写入失败等 | 更多独立厂商样本 |
-| 固定与动态镜像 | 16 MiB 样本，LBA 0、7、8、4095、4096、32767 为非零，整盘逐字节比对通过 | QEMU 双向互读 |
+| 固定与动态镜像 | 16 MiB 样本，LBA 0、7、8、4095、4096、32767 为非零，QEMU 双向逐字节比对通过 | 其他 QEMU 版本 |
 | 提取与另存 | 跨 4095/4096 读取、改写、还原和源文件不变检查通过，拒绝目标已存在、截断及 BAT 重叠 | 中断、磁盘满、Unix 发布路径 |
-| 大文件 | 模拟 5 GiB fixed 数据源，验证 4 GiB 位置读取 | 超过 4 GiB 的真实文件系统 I/O |
+| 大文件 | 模拟 fixed 数据源和 QEMU 生成的 5 GiB dynamic 镜像，高偏移非零读取通过 | 超过 4 GiB 的真实文件系统 I/O |
 
-复现见 [README](README.md)。本地 Windows 没有在 PATH 找到 qemu-img。Linux CI 会运行 node scripts/verify.mjs --qemu，记录版本，以 force_size=on 固定逻辑大小，双向比较 fixed/dynamic 以及修改后的输出。出现容量差异时检查 CHS、current size 和创建者字段，不截短结果。CI 尚无远程运行记录。
+### 2026-12-22 Windows 互操作实测
+
+使用 [Windows QEMU 构建](https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261218.exe)，安装包 SHA-512 与 [Scoop 清单](https://github.com/ScoopInstaller/Main/blob/master/bucket/qemu.json) 当日记录一致。qemu-img 11.2.0 (v11.2.0-12142-g6a538989ad)。复现命令见 [README](README.md)，样本由 [验证脚本](scripts/verify.mjs) 临时生成。
+
+- 两种格式分别测试 MoonVHD 写入后 QEMU 解包、QEMU 写入后 MoonVHD 解包，以及 QEMU 生成 → MoonVHD 在 LBA 4095 跨块修改 → QEMU 解包。对照完整 RAW 并检查源文件未变化。篡改 QEMU 镜像尾部校验和后，CLI 拒绝解包且无残留输出。
+- 末块仅一个有效扇区的样本，force_size=on 时保持 4097 扇区，默认 CHS 模式实测为 4148 扇区。两种读取器均保留原数据，新增 51 扇区全零。回归以工具报告的容量为准，同时限制扩容量并比较全部补零。
+- qemu-img 创建 5 GiB 动态镜像，qemu-io 在 LBA 8388608 和 10485759 写入 0xA7 和 0x6D。MoonVHD 验证写入前的零值、写入后的标记、相邻零扇区及越界拒绝。该稀疏文件的物理长度小于 4 GiB。
+- Linux CI 已配置相同测试，尚无远程运行记录。
 
 ## 参赛及发布前检查
 
