@@ -35,3 +35,6 @@ jobs:
               assert required <= names, required - names
               assert not any(Path(name).name.lower() == "shenbao.md" for name in names)
           PY
+      - name: Install and test the published Mooncakes module
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/registry.mjs

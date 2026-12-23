@@ -1,0 +1,35 @@
+///|
+test "registry fixed and dynamic cross-block roundtrip and patch" {
+  let size = 2097664L
+  let expected = Bytes::makei(1024, i => if i < 512 { 17 } else { 34 })
+  for mode in [@moonvhd.Fixed, @moonvhd.Dynamic] {
+    let store : FixedArray[Byte] = FixedArray::make(4200000, 0)
+    let length = @moonvhd.create_disk(
+      size,
+      mode,
+      (pos, n) => {
+        if pos == 0 {
+          Bytes::makei(n, i => if i < n - 512 { 0 } else { 17 })
+        } else {
+          Bytes::make(n, 34)
+        }
+      },
+      (p, b) => store.blit_from_bytes(p.to_int(), b, 0, b.length()),
+    )
+    let disk = @moonvhd.open_disk(length, (p, n) => {
+      Bytes::makei(n, i => store[p.to_int() + i])
+    })
+    assert_eq(disk.size, size)
+    assert_eq(disk.read_sectors(4095, 2), expected)
+    let out : FixedArray[Byte] = FixedArray::make(4200000, 0)
+    let patch = Bytes::make(1024, 77)
+    let new_size = disk.write_sectors(4095, patch, (p, b) => {
+      out.blit_from_bytes(p.to_int(), b, 0, b.length())
+    })
+    let copy = @moonvhd.open_disk(new_size, (p, n) => {
+      Bytes::makei(n, i => out[p.to_int() + i])
+    })
+    assert_eq(copy.read_sectors(4095, 2), patch)
+    assert_eq(disk.read_sectors(4095, 2), expected)
+  }
+}

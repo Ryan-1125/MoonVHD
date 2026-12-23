@@ -6,18 +6,18 @@
 
 ## 技术依据和许可边界
 
-- [微软概述](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd)与[高校托管的格式规范副本](https://stluc.manta.uqcloud.net/comp3301/public/2024/comp3301-vhd-spec.pdf)中 Data Block 和 Mapping 相关段落。独立实现，发布前再核对微软原版及适用条款，不分发规范。
+- [微软概述](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd)与[高校托管的格式规范副本](https://stluc.manta.uqcloud.net/comp3301/public/2024/comp3301-vhd-spec.pdf)中 Data Block 和 Mapping 相关段落。独立实现，不分发规范。
 - [QEMU vpc.c](https://github.com/qemu/qemu/blob/master/block/vpc.c) 文件头为 MIT 式许可，不能据此给整个 QEMU 定性。观察其整块位图置一和直接读取数据区行为。qemu-img 只作外部测试工具，不能单独验证位序。
 - [libvhdi](https://github.com/libyal/libvhdi/blob/main/README) 自述 LGPL-3.0-or-later，可作第二读取参考。按已有核实记录，[Dissect hypervisor](https://github.com/fox-it/dissect.hypervisor) 为 AGPLv3，仅作选型调研。均不移植代码。MoonVHD 原创代码采用 [Apache-2.0](LICENSE)。
 
 ## 开发与验收记录
 
-| 范围 | 本地证据 | 尚待验证 |
+| 范围 | 验证证据 | 尚待验证 |
 |---|---|---|
 | Footer、header、BAT、位图 | 10 项 MoonBit 测试覆盖校验、位序、篡改、偏移、短读和写入失败等 | 更多独立厂商样本 |
 | 固定与动态镜像 | 16 MiB 样本，LBA 0、7、8、4095、4096、32767 为非零，QEMU 双向逐字节比对通过 | 其他 QEMU 版本 |
-| 提取与另存 | 跨 4095/4096 读取、改写、还原和源文件不变检查通过，拒绝目标已存在、截断及 BAT 重叠 | 中断、磁盘满、Unix 发布路径 |
-| 大文件 | 模拟 fixed 数据源和 QEMU 生成的 5 GiB dynamic 镜像，高偏移非零读取通过 | 不同文件系统的兼容性 |
+| 提取与另存 | 跨 4095/4096 读取、改写、还原和源文件不变检查通过，拒绝目标已存在、截断及 BAT 重叠 | 进程中断、实际磁盘满 |
+| 大文件 | Windows 和 Linux 均完成超过 4 GiB 的真实文件读写与全盘比较 | 不同文件系统的兼容性 |
 
 ### 2026-12-22 Windows 互操作实测
 
@@ -36,11 +36,14 @@
 
 2026-12-23，[Ryan-1125/moonvhd 0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 正式发布。注册表检索命中该版本，[发布前 CI](https://github.com/Ryan-1125/MoonVHD/actions/runs/51345391873) 已通过归档检查。
 
-在独立项目运行 `moon add Ryan-1125/moonvhd@0.1.0`，确认依赖来自注册表，下载包的模块名、版本和 Apache-2.0 许可证与发布配置一致。native 检查、构建及 1 项集成测试全部通过。
+运行 [发布版验证脚本](scripts/registry.mjs) 可复现安装流程。脚本在系统临时目录创建项目，运行 `moon add Ryan-1125/moonvhd@0.1.0`，确认依赖来自注册表，下载包的模块名、版本和 Apache-2.0 许可证与发布配置一致。native 检查、构建及 1 项集成测试全部通过。
 
 测试对 fixed 和 dynamic 各创建一个 4,097 扇区的镜像。连续读取 LBA 4095 和 4096，分别核对 0x11 和 0x22，再用 0x4D 覆盖两个扇区并另存。重新打开副本后，两个扇区均为 0x4D，原镜像仍保留原值。
 
 ## 参赛验收检查
+
+- [README](README.md) 提供源码运行方法、三个 CLI 实例和库调用示例。核心格式逻辑由 MoonBit 实现，C 适配层处理本地文件操作。
+- [GitHub Actions](https://github.com/Ryan-1125/MoonVHD/actions/workflows/ci.yml) 每次推送检查源码、构建、测试、QEMU 双向转换和压缩包内容。手动运行还验证真实大文件和 Mooncakes 已发布版本。
 
 - 所提供指南第 3.2 节写“每位参赛者原则上提交三个参赛项目”。问卷提交次数为另一项约束。MoonVHD 作为第四个开发项目能否同赛期申报待确认。
 - 目标为 12 月新生态项目。尚无审核邮件、批准范围、截止时间或仓库快照时间的证据。申报前复查 Mooncakes，核对相关包的最新 API 和维护状态。
