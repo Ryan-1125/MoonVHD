@@ -158,3 +158,77 @@ test "failed patch keeps the source readable and propagates the sink error" {
   assert_eq(calls, 2)
   assert_eq(disk.read_sectors(0, 1), before)
 }
+
+///|
+test "info, check and compact allocated zero blocks" {
+  let input = fixture(Dynamic)
+  let disk = parse(input)
+  let info = disk.info()
+  assert_eq(info.uuid.length(), 36)
+  assert_eq(info.allocated_blocks, 1)
+  assert_eq(info.total_blocks, 1)
+  assert_eq(info.file_size, 2100224L)
+  disk.check()
+  input[2560] = 0
+  input[2560 + 4096] = 0
+  let out : FixedArray[Byte] = FixedArray::make(2560, 0)
+  let reopened = parse(input)
+  assert_eq(
+    reopened.compact((p, b) => out.blit_from_bytes(p.to_int(), b, 0, b.length())),
+    2560L,
+  )
+  let copy = parse(out)
+  assert_eq(copy.info().allocated_blocks, 0)
+  assert_eq(copy.read_sectors(4095, 1), Bytes::make(512, 0))
+  copy.check()
+}
+
+///|
+test "check and compact reject hidden data" {
+  let input = fixture(Dynamic)
+  input[2048] = 0
+  let disk = parse(input)
+  assert_true(
+    (Some(disk.check()) catch {
+      Invalid(_) => None
+      e => raise e
+    })
+    is None,
+  )
+  assert_true(
+    (Some(disk.compact((_, _) => ())) catch {
+      Invalid(_) => None
+      e => raise e
+    })
+    is None,
+  )
+}
+
+///|
+test "fixed check detects late short read" {
+  let f = footer(4194304, false)
+  let disk = open_disk(4194816, (p, n) => {
+    if p == 4194304 {
+      f
+    } else if p == 0 {
+      Bytes::make(n, 0)
+    } else {
+      b""
+    }
+  })
+  assert_eq(disk.info().block_size, 0)
+  assert_true(
+    (Some(disk.check()) catch {
+      Invalid(_) => None
+      e => raise e
+    })
+    is None,
+  )
+  assert_true(
+    (Some(disk.compact((_, _) => ())) catch {
+      Invalid(_) => None
+      e => raise e
+    })
+    is None,
+  )
+}

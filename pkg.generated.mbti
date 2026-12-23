@@ -21,8 +21,21 @@ pub struct Disk {
   format : Format
   // private fields
 }
+pub fn Disk::check(Self) -> Unit raise
+pub fn Disk::compact(Self, (Int64, Bytes) -> Unit raise) -> Int64 raise
+pub fn Disk::info(Self) -> DiskInfo
 pub fn Disk::read_sectors(Self, Int64, Int32) -> Bytes raise
 pub fn Disk::write_sectors(Self, Int64, Bytes, (Int64, Bytes) -> Unit raise) -> Int64 raise
+
+pub struct DiskInfo {
+  format : Format
+  virtual_size : Int64
+  file_size : Int64
+  uuid : String
+  block_size : Int32
+  allocated_blocks : Int32
+  total_blocks : Int32
+}
 
 pub(all) enum Format {
   Fixed

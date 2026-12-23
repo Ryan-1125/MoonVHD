@@ -76,6 +76,10 @@ function largeSparse() {
   const size = 5 * 1024 ** 3;
   img("create", "-f", "vpc", "-o", "subformat=dynamic,force_size=on", "large.vhd", "5G");
   assert.equal(virtualSize("large.vhd"), size);
+  assert.equal(JSON.parse(cli("info", "large.vhd")).virtual_size, size);
+  cli("compact", "large.vhd", "empty.vhd");
+  assert.equal(virtualSize("empty.vhd"), size);
+  assert.equal(JSON.parse(cli("info", "empty.vhd")).allocated_blocks, 0);
   for (const lba of [8388608, size / 512 - 1]) {
     cli("read", "large.vhd", String(lba), "1", lba + ".bin");
     compare(lba + ".bin", Buffer.alloc(512));
@@ -183,6 +187,12 @@ try {
     const src = mode + ".vhd", out = mode + "-new.vhd";
     cli(mode, "源.raw", src);
     const before = read(src);
+    const meta = JSON.parse(cli("info", src));
+    assert.equal(meta.format, mode);
+    assert.equal(meta.virtual_size, raw.length);
+    assert.equal(meta.file_size, before.length);
+    assert.equal(meta.uuid.replaceAll("-", ""), before.subarray(-444,-428).toString("hex"));
+    assert.equal(cli("check", src).trim(), "OK");
     assert.equal(before.length, mode === "fixed" ? raw.length + 512 : 2560 + 3 * (2097152 + 512));
     cli("raw", src, mode + ".raw");
     compare(mode + ".raw", raw);
@@ -202,7 +212,28 @@ try {
     if (qemu) checkQemu(mode, src, out, raw, expected);
     console.log(mode + ": 32768 sectors verified" + (qemu ? " with QEMU" : " locally"));
   }
-  if (qemu) largeSparse();
+  run(exe, ["check", "late.vhd"], false);
+  reject("compact", "late.vhd", "invalid.vhd");
+  reject("compact", "fixed.vhd", "invalid.vhd");
+  if (qemu) {
+    img("convert", "-S", "0", "-f", "raw", "-O", "vpc", "-o",
+        "subformat=dynamic,force_size=on", "源.raw", "dense.vhd");
+    const before = read("dense.vhd");
+    const info = JSON.parse(cli("info", "dense.vhd"));
+    assert.equal(info.allocated_blocks, 8);
+    assert.equal(info.virtual_size, virtualSize("dense.vhd"));
+    assert.equal(cli("check", "dense.vhd").trim(), "OK");
+    cli("compact", "dense.vhd", "small.vhd");
+    const after = JSON.parse(cli("info", "small.vhd"));
+    assert.equal(after.allocated_blocks, 3);
+    assert.notEqual(after.uuid, info.uuid);
+    assert(after.file_size < info.file_size);
+    compare("dense.vhd", before);
+    qemuDecode("small.vhd", raw);
+    img("compare", "-f", "vpc", "-F", "vpc", "dense.vhd", "small.vhd");
+    console.log("compact verified:", info.file_size, "->", after.file_size);
+    largeSparse();
+  }
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

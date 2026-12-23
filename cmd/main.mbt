@@ -72,6 +72,9 @@ fn convert(a : Array[String], size : Int64) -> Int64 raise {
     )
   }
   let disk = @moonvhd.open_disk(size, source)
+  if op == "compact" {
+    return disk.compact(save)
+  }
   if op == "patch" {
     let n = open_file(1, path(a[4]))
     guard n > 0 && n <= 16777216 else {
@@ -95,14 +98,37 @@ fn convert(a : Array[String], size : Int64) -> Int64 raise {
 
 ///|
 fn run(a : Array[String]) -> Unit raise {
-  guard (a.length() == 4 && ["fixed", "dynamic", "raw"].contains(a[1])) ||
+  let inspect = a.length() == 3 && ["info", "check"].contains(a[1])
+  guard inspect ||
+    (a.length() == 4 && ["fixed", "dynamic", "raw", "compact"].contains(a[1])) ||
     (a.length() == 6 && ["patch", "read"].contains(a[1])) else {
     fail(
-      "usage: (fixed|dynamic|raw) IN OUT | read IN LBA COUNT OUT | patch IN LBA FILE OUT",
+      "usage: (info|check) IN | (fixed|dynamic|raw|compact) IN OUT | read IN LBA COUNT OUT | patch IN LBA FILE OUT",
     )
   }
   let size = open_file(0, path(a[2]))
   guard size >= 0 else { fail("cannot open input") }
+  if inspect {
+    let disk = @moonvhd.open_disk(size, (p, n) => load(0, p, n))
+    if a[1] == "check" {
+      disk.check()
+      println("OK")
+    } else {
+      let d = disk.info()
+      let kind = if d.format is Fixed { "fixed" } else { "dynamic" }
+      let result : Json = {
+        "format": Json(kind),
+        "uuid": Json(d.uuid),
+        "virtual_size": Json(d.virtual_size.to_double()),
+        "file_size": Json(d.file_size.to_double()),
+        "block_size": Json(d.block_size),
+        "allocated_blocks": Json(d.allocated_blocks),
+        "total_blocks": Json(d.total_blocks),
+      }
+      println(result.stringify())
+    }
+    return
+  }
   let name = a[a.length() - 1]
   let dest = path(name)
   let tmp = path(name + ".moonvhd.tmp")

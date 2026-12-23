@@ -13,6 +13,9 @@ pub(all) enum Format {
 pub struct Disk {
   size : Int64
   format : Format
+  priv uuid : Bytes
+  priv length : Int64
+  priv allocated : Int32
   priv source : (Int64, Int32) -> Bytes raise
   priv block : Int32
   priv table : Bytes
@@ -70,12 +73,22 @@ pub fn open_disk(
   }
   let size = number(f, 48, 8)
   capacity(size)
+  let uuid = f[68:84].to_owned()
   let kind = number(f, 60, 4)
   if kind == 2 {
     guard size == end && number(f, 16, 8) == -1 else {
       raise Invalid("fixed layout")
     }
-    return { size, format: Fixed, source, block: 0, table: b"", }
+    return {
+      size,
+      length,
+      uuid,
+      allocated: 0,
+      format: Fixed,
+      source,
+      block: 0,
+      table: b"",
+    }
   }
   guard kind == 3 else { raise Invalid("unsupported disk type") }
   let header = number(f, 16, 8)
@@ -114,7 +127,9 @@ pub fn open_disk(
     let sector = number(table, i * 4, 4)
     if sector != 4294967295L {
       let pos = sector * 512
-      guard pos >= start + bytes && pos <= end - span else {
+      guard i.to_int64() * unit < size &&
+        pos >= start + bytes &&
+        pos <= end - span else {
         raise Invalid("BAT entry outside data")
       }
       offsets.push(pos)
@@ -126,7 +141,16 @@ pub fn open_disk(
       raise Invalid("overlapping blocks")
     }
   }
-  { size, format: Dynamic, source, block, table, }
+  {
+    size,
+    length,
+    uuid,
+    allocated: offsets.length(),
+    format: Dynamic,
+    source,
+    block,
+    table,
+  }
 }
 
 ///|
@@ -165,7 +189,10 @@ pub fn Disk::read_sectors(
       for i in 0..<n {
         if sector_present(bits, first + i) == Some(false) {
           for j in (i * 512)..<((i + 1) * 512) {
-            guard data[j] == 0 else { raise Invalid("nonzero absent sector") }
+            guard data[j] == 0 else {
+              let lba = current + i.to_int64()
+              raise Invalid("nonzero absent sector at LBA \{lba}")
+            }
           }
         }
       }

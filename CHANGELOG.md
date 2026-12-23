@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.2.0 · 源码版
+
+- 新增 info、check、compact 命令和对应的 Disk 方法。支持 JSON 元数据、已分配扇区检查和动态磁盘全零块回收。
+- 拒绝指向逻辑容量之外的已分配 BAT 项，位图冲突错误附带 LBA。
+- 增加 release 性能基准、QEMU 全分配样本对照及 5 GiB 空镜像压缩回归。
+
 ## [0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) · 2026-12-23
 
 首个正式版本已发布到 Mooncakes。运行 `moon add Ryan-1125/moonvhd@0.1.0` 即可安装。新项目安装后通过 native 检查、构建及跨块读写与另存测试。

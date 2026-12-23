@@ -19,6 +19,7 @@ jobs:
       - run: moon build --target native
       - run: moon test --target native
       - run: node scripts/verify.mjs --qemu --qemu-io
+      - run: node scripts/bench.mjs
       - name: Verify physical offsets above 4 GiB
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/physical.mjs --qemu
@@ -31,7 +32,7 @@ jobs:
           archive, = Path("_build/publish").glob("*.zip")
           with ZipFile(archive) as package:
               names = set(package.namelist())
-              required = {"LICENSE", "README.md", "moon.mod", "cmd/files.c", "reader.mbt", "writer.mbt"}
+              required = {"LICENSE", "README.md", "moon.mod", "cmd/files.c", "reader.mbt", "writer.mbt", "operations.mbt"}
               assert required <= names, required - names
               assert not any(Path(name).name.lower() == "shenbao.md" for name in names)
           PY

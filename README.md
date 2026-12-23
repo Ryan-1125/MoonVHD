@@ -2,6 +2,29 @@
 
 用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
 
+## 0.2.0 镜像管理
+
+以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。Mooncakes 0.1.0 提供原有接口。
+
+```sh
+moon run cmd --target native -- info demo.vhd
+moon run cmd --target native -- check demo.vhd
+moon run cmd --target native -- compact demo.vhd smaller.vhd
+moon run cmd --target native -- check smaller.vhd
+```
+
+- **info** 对应 `Disk::info()`，只读元数据并输出 JSON。format 和 uuid 标识类型与镜像，virtual_size、file_size、block_size 分别表示逻辑容量、文件长度和块大小，单位为字节。动态镜像的块分配率为 allocated_blocks / total_blocks。固定镜像的块大小及两个块计数均为 0。
+- **check** 对应 `Disk::check()`。打开时验证元数据及 BAT，之后每次读取最多 2 MiB，扫描逻辑范围内已分配的数据，跳过空洞。位图标空但内容非零时报告 LBA。成功打印 OK，失败返回非零退出码。VHD 没有逐扇区数据校验和，无法识别所有内容改写。
+- **compact** 对应 `Disk::compact(write)`。将动态镜像按 2 MiB 重新分块到独立空输出，跳过全零块，保留逻辑容量并生成新 UUID。库返回输出字节数，CLI 拒绝覆盖已有文件。删除文件后残留的非零数据仍会保留。源块较小或已紧凑时，输出可能等大或更大。
+
+### 性能基准与外部对照
+
+运行 `node scripts/bench.mjs` 构建 native release，模拟 32 MiB 动态镜像中 16 个已分配块有 8 个被覆零的场景。每项预热一次并计时五次，包含进程启动和文件读写，排除编译、造样及最终逐字节验证。
+
+Windows 本地一次实测中位数为 info 32.84 ms、check 53.52 ms、compact 71.74 ms。文件从 33,565,184 字节缩至 16,783,872 字节。结果受机器和缓存影响，CI 只校验数据与空间回收，不设耗时门槛。
+
+运行 `node scripts/verify.mjs --qemu --qemu-io` 可用 QEMU 的 -S 0 生成全分配镜像，交叉核对容量、压缩前后逻辑数据、RAW 还原结果与源文件完整性。16 MiB 样本从 8 块缩到 3 块。
+
 ## 从 Mooncakes 安装
 
 [MoonVHD 0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。

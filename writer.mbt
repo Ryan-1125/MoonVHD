@@ -80,6 +80,17 @@ pub fn create_disk(
   source : (Int64, Int32) -> Bytes raise,
   write : (Int64, Bytes) -> Unit raise,
 ) -> Int64 raise {
+  encode(size, format, source, write, (_, _) => false)
+}
+
+///|
+fn encode(
+  size : Int64,
+  format : Format,
+  source : (Int64, Int32) -> Bytes raise,
+  write : (Int64, Bytes) -> Unit raise,
+  hole : (Int64, Int32) -> Bool,
+) -> Int64 raise {
   capacity(size)
   let dynamic = format is Dynamic
   let f = footer(size, dynamic)
@@ -97,6 +108,9 @@ pub fn create_disk(
   for i in 0..<count {
     let offset = i.to_int64() * 2097152
     let len = (size - offset).min(2097152).to_int()
+    if dynamic && hole(offset, len) {
+      continue
+    }
     let data = exact(source, offset, len)
     if dynamic {
       let bits : FixedArray[Byte] = FixedArray::make(512, 0)
