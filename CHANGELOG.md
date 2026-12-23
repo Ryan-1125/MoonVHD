@@ -1,6 +1,8 @@
 # 变更记录
 
-## 未发布
+## [0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) · 2026-12-23
+
+首个正式版本已发布到 Mooncakes。运行 `moon add Ryan-1125/moonvhd@0.1.0` 即可安装。新项目安装后通过 native 检查、构建及跨块读写与另存测试。
 
 - 加入 fixed / dynamic 的随机访问读取、RAW 流式写入及扇区替换另存。
 - 增加 native CLI，支持中文路径、拒绝覆盖已有文件。

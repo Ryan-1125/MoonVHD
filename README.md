@@ -2,9 +2,17 @@
 
 用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
 
-## Mooncakes 模块
+## 从 Mooncakes 安装
 
-模块名为 `Ryan-1125/moonvhd`。版本 0.1.0 在 Mooncakes 上线后，可在调用项目根目录执行 `moon add Ryan-1125/moonvhd@0.1.0`，再按下文导入库。源码版可直接克隆 [GitHub 仓库](https://github.com/Ryan-1125/MoonVHD) 运行。
+[MoonVHD 0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。
+
+```sh
+moon add Ryan-1125/moonvhd@0.1.0
+```
+
+在调用包的 `moon.pkg` 中添加 `import { "Ryan-1125/moonvhd" }`，即可通过 `@moonvhd` 调用[库接口](#库接口)。
+
+已在新项目中从 Mooncakes 安装该版本，通过 native 检查、构建和集成测试。测试分别创建 fixed 和 dynamic 镜像，跨块读取并替换两个扇区，重新打开副本后确认补丁生效，原镜像数据保持不变。
 
 ## 从源码运行
 
@@ -76,7 +84,7 @@ node -e "const f=require('fs');require('assert')(f.readFileSync('copied.raw').eq
 
 ## 库接口
 
-调用包在 moon.pkg 添加 `import { "Ryan-1125/moonvhd" }`。例如从内存镜像取一个逻辑扇区，底层回调参数为字节偏移和字节数。
+从内存镜像读取一个逻辑扇区时，底层回调参数为字节偏移和字节数。
 
 ```moonbit
 fn sector(image : Bytes, lba : Int64) -> Bytes raise {
