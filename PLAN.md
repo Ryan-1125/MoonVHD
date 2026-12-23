@@ -8,7 +8,7 @@
 
 - [微软概述](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd)与[高校托管的格式规范副本](https://stluc.manta.uqcloud.net/comp3301/public/2024/comp3301-vhd-spec.pdf)中 Data Block 和 Mapping 相关段落。独立实现，发布前再核对微软原版及适用条款，不分发规范。
 - [QEMU vpc.c](https://github.com/qemu/qemu/blob/master/block/vpc.c) 文件头为 MIT 式许可，不能据此给整个 QEMU 定性。观察其整块位图置一和直接读取数据区行为。qemu-img 只作外部测试工具，不能单独验证位序。
-- [libvhdi](https://github.com/libyal/libvhdi/blob/main/README) 自述 LGPL-3.0-or-later，可作第二读取参考。按已有核实记录，Dissect hypervisor 为 AGPLv3。均不移植代码。项目 OSI 许可待选。
+- [libvhdi](https://github.com/libyal/libvhdi/blob/main/README) 自述 LGPL-3.0-or-later，可作第二读取参考。按已有核实记录，[Dissect hypervisor](https://github.com/fox-it/dissect.hypervisor) 为 AGPLv3，仅作选型调研。均不移植代码。MoonVHD 原创代码采用 [Apache-2.0](LICENSE)。
 
 ## 开发与验收记录
 
@@ -26,7 +26,7 @@
 - 两种格式分别测试 MoonVHD 写入后 QEMU 解包、QEMU 写入后 MoonVHD 解包，以及 QEMU 生成 → MoonVHD 在 LBA 4095 跨块修改 → QEMU 解包。对照完整 RAW 并检查源文件未变化。篡改 QEMU 镜像尾部校验和后，CLI 拒绝解包且无残留输出。
 - 末块仅一个有效扇区的样本，force_size=on 时保持 4097 扇区，默认 CHS 模式实测为 4148 扇区。两种读取器均保留原数据，新增 51 扇区全零。回归以工具报告的容量为准，同时限制扩容量并比较全部补零。
 - qemu-img 创建 5 GiB 动态镜像，qemu-io 在 LBA 8388608 和 10485759 写入 0xA7 和 0x6D。MoonVHD 验证写入前的零值、写入后的标记、相邻零扇区及越界拒绝。该稀疏文件的物理长度小于 4 GiB。
-- Linux CI 已配置相同测试，尚无远程运行记录。
+- [Linux CI 手动验证](https://github.com/Ryan-1125/MoonVHD/actions/runs/51240249553) 使用 moonc 1.0.0-rc2 和 QEMU 10.2.1，通过检查、构建、10 项测试、双向互操作及超过 4 GiB 的真实文件读写。
 
 ### Windows 真实大文件验证
 
@@ -36,6 +36,6 @@
 
 - 所提供指南第 3.2 节写“每位参赛者原则上提交三个参赛项目”。问卷提交次数为另一项约束。MoonVHD 作为第四个开发项目能否同赛期申报待确认。
 - 目标为 12 月新生态项目。尚无审核邮件、批准范围、截止时间或仓库快照时间的证据。申报前复查 Mooncakes，核对相关包的最新 API 和维护状态。
-- 本地 moonc 0.10.16，低于指南引用的那次群通知中的 1.0.0-rc1。确认当期要求，按适用版本重跑全部测试。
+- Linux CI 的编译器满足指南所引通知的 1.0.0-rc1 下限。Windows 本地为 0.10.16，交付以 CI 记录为据。
 - 由参赛者人工撰写一页 Markdown，结合 README 的三个场景说明输入、操作、预期输出和边界。不要将本文件视作申报书。
-- 发布前确定 OSI 许可、模块命名空间，核对公开 GitHub 提交、CI 运行链接、Mooncakes 版本和新项目安装。[公开仓库](https://github.com/Ryan-1125/MoonVHD) 已创建。
+- [公开仓库](https://github.com/Ryan-1125/MoonVHD) 保留开发历史。验收前需正式发布 Ryan-1125/moonvhd，在新项目安装并核对版本、公开提交和快照时间。

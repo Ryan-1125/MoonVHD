@@ -2,9 +2,13 @@
 
 用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
 
+## Mooncakes 模块
+
+模块名为 `Ryan-1125/moonvhd`。版本 0.1.0 在 Mooncakes 上线后，可在调用项目根目录执行 `moon add Ryan-1125/moonvhd@0.1.0`，再按下文导入库。源码版可直接克隆 [GitHub 仓库](https://github.com/Ryan-1125/MoonVHD) 运行。
+
 ## 从源码运行
 
-准备 MoonBit 工具链、系统 C 编译器和 Node.js 22（生成样本和集成测试）。Windows 本地使用 moon 0.1.20261020、moonc 0.10.16。源码尚未发布到 Mooncakes，模块名暂为 local/moonvhd。在本仓库根目录运行以下命令。
+准备 MoonBit 工具链、系统 C 编译器和 Node.js 22（生成样本和集成测试）。Windows 本地使用 moon 0.1.20261020、moonc 0.10.16。Linux CI 已使用 moonc 1.0.0-rc2 通过验证。在本仓库根目录运行以下命令。
 
 ```sh
 moon check --target native
@@ -72,7 +76,7 @@ node -e "const f=require('fs');require('assert')(f.readFileSync('copied.raw').eq
 
 ## 库接口
 
-同模块下的调用包在 moon.pkg 添加 `import { "local/moonvhd" }`。例如从内存镜像取一个逻辑扇区，底层回调参数为字节偏移和字节数。
+调用包在 moon.pkg 添加 `import { "Ryan-1125/moonvhd" }`。例如从内存镜像取一个逻辑扇区，底层回调参数为字节偏移和字节数。
 
 ```moonbit
 fn sector(image : Bytes, lba : Int64) -> Bytes raise {
@@ -95,4 +99,4 @@ fn sector(image : Bytes, lba : Int64) -> Bytes raise {
 - 不支持 VHDX、差分父链、保存状态、511 字节 footer 或文件系统解析。修改会遍历整个逻辑磁盘，不保留原始布局和自定义元数据。
 - 格式逻辑由 MoonBit 实现。native CLI 的 [C 适配层](cmd/files.c) 负责文件操作和失败退出。请使用可信本地目录。临时文件名为目标名追加 .moonvhd.tmp，刷新并检查长度和 VHD 元数据后关闭发布。Unix 需要硬链接支持。意外中断可能遗留临时文件，不提供断电持久性保证。
 
-[调研、参考范围与验证状态](PLAN.md) · [变更记录](CHANGELOG.md) · 项目许可证待所有者确定。
+[调研、参考范围与验证状态](PLAN.md) · [变更记录](CHANGELOG.md) · [Apache-2.0 许可证](LICENSE)

@@ -22,3 +22,16 @@ jobs:
       - name: Verify physical offsets above 4 GiB
         if: github.event_name == 'workflow_dispatch'
         run: node scripts/physical.mjs --qemu
+      - name: Check Mooncakes archive
+        run: |
+          moon package
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          archive, = Path("_build/publish").glob("*.zip")
+          with ZipFile(archive) as package:
+              names = set(package.namelist())
+              required = {"LICENSE", "README.md", "moon.mod", "cmd/files.c", "reader.mbt", "writer.mbt"}
+              assert required <= names, required - names
+              assert not any(Path(name).name.lower() == "shenbao.md" for name in names)
+          PY

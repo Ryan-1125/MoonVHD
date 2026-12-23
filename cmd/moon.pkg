@@ -1,5 +1,5 @@
 import {
-  "local/moonvhd",
+  "Ryan-1125/moonvhd",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
 }
