@@ -4,7 +4,7 @@
 
 ## 0.2.0 镜像管理
 
-以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。Mooncakes 0.1.0 提供原有接口。
+以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。使用库时可直接安装 Mooncakes 0.2.0。
 
 ```sh
 moon run cmd --target native -- info demo.vhd
@@ -27,15 +27,15 @@ Windows 本地一次实测中位数为 info 32.84 ms、check 53.52 ms、compact 
 
 ## 从 Mooncakes 安装
 
-[MoonVHD 0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。
+[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。
 
 ```sh
-moon add Ryan-1125/moonvhd@0.1.0
+moon add Ryan-1125/moonvhd@0.2.0
 ```
 
 在调用包的 `moon.pkg` 中添加 `import { "Ryan-1125/moonvhd" }`，即可通过 `@moonvhd` 调用[库接口](#库接口)。
 
-运行 `node scripts/registry.mjs` 可在独立临时项目中从 Mooncakes 安装该版本，执行 native 检查、构建和集成测试。测试分别创建 fixed 和 dynamic 镜像，跨块读取并替换两个扇区，重新打开副本后确认补丁生效，原镜像数据保持不变。
+运行 `node scripts/registry.mjs` 可在独立临时项目中从 Mooncakes 安装该版本，执行 native 检查、构建和集成测试。0.2.0 发布后两项测试均通过，覆盖 info、check、compact，并分别创建 fixed 和 dynamic 镜像，跨块读取并替换两个扇区，重新打开副本后确认补丁生效，原镜像数据保持不变。
 
 ## 从源码运行
 

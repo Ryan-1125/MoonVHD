@@ -33,3 +33,32 @@ test "registry fixed and dynamic cross-block roundtrip and patch" {
     assert_eq(disk.read_sectors(4095, 2), expected)
   }
 }
+
+///|
+test "published info, check and compact" {
+  let input : FixedArray[Byte] = FixedArray::make(2100224, 0)
+  let n = @moonvhd.create_disk(2097152, Dynamic,
+    (_, len) => Bytes::makei(len, i => if i == 0 { 1 } else { 0 }),
+    (p, b) => input.blit_from_bytes(p.to_int(), b, 0, b.length()))
+  let source : (Int64, Int) -> Bytes raise = (p, len) =>
+    Bytes::makei(len, i => input[p.to_int() + i])
+  // Leave the allocated sector marked present after zeroing its contents.
+  input[2560] = 0
+  let disk = @moonvhd.open_disk(n, source)
+  disk.check()
+  assert_eq(disk.info().allocated_blocks, 1)
+  assert_eq(disk.info().file_size, 2100224L)
+  let out : FixedArray[Byte] = FixedArray::make(2560, 0)
+  let len = disk.compact((p, b) => out.blit_from_bytes(p.to_int(), b, 0, b.length()))
+  assert_eq(len, 2560L)
+  let copy = @moonvhd.open_disk(len, (p, count) =>
+    Bytes::makei(count, i => out[p.to_int() + i]))
+  copy.check()
+  assert_eq(copy.info().allocated_blocks, 0)
+  assert_eq(copy.size, disk.size)
+  assert_eq(copy.read_sectors(0, 4096), disk.read_sectors(0, 4096))
+  // Sector 1 has a clear bitmap bit. Nonzero contents must fail the scan.
+  input[3072] = 1
+  let damaged = @moonvhd.open_disk(n, source)
+  assert_true((Some(damaged.check()) catch { _ => None }) is None)
+}

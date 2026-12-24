@@ -32,11 +32,17 @@
 
 [大文件测试](scripts/physical.mjs) 逐块写入 4 GiB + 2 MiB + 1536 字节 RAW。fixed 文件为 4297066496 字节，高位标记在偏移 4297064960。dynamic 文件为 4300221952 字节，高位标记在偏移 4298124800。两类镜像均通过跨界读取、末尾数据、低位数据及 QEMU 11.2.0 全盘比较。动态镜像创建的七个写入阶段分别注入短写错误，验证立即停止。导出至 14 MiB 后遇到位图损坏时，验证临时输出被清理。
 
+### Mooncakes 0.2.0 发布验证
+
+[Ryan-1125/moonvhd 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 的安装命令为 `moon add Ryan-1125/moonvhd@0.2.0`。运行 [独立项目测试](scripts/registry.mjs) 可验证跨块读写、镜像信息、损坏检测和全零块回收。[源码 CI](https://github.com/Ryan-1125/MoonVHD/actions/runs/51390843107) 已通过 13 项测试、QEMU 互操作、性能基准和大文件验证。
+
+2026-12-24 正式发布后，新项目从 Mooncakes 下载 0.2.0，native 检查、构建与两项集成测试通过。info 报告一个已分配块，compact 将全零动态镜像从 2,100,224 字节缩至 2,560 字节，逻辑容量和全部 4,096 个扇区保持一致。check 接受有效镜像并拒绝位图标空但含非零数据的扇区。
+
 ### Mooncakes 0.1.0 发布验证
 
 2026-12-23，[Ryan-1125/moonvhd 0.1.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 正式发布。注册表检索命中该版本，[发布前 CI](https://github.com/Ryan-1125/MoonVHD/actions/runs/51345391873) 已通过归档检查。
 
-运行 [发布版验证脚本](scripts/registry.mjs) 可复现安装流程。脚本在系统临时目录创建项目，运行 `moon add Ryan-1125/moonvhd@0.1.0`，确认依赖来自注册表，下载包的模块名、版本和 Apache-2.0 许可证与发布配置一致。native 检查、构建及 1 项集成测试全部通过。
+当时在系统临时目录创建项目，运行 `moon add Ryan-1125/moonvhd@0.1.0`，确认依赖来自注册表，下载包的模块名、版本和 Apache-2.0 许可证与发布配置一致。native 检查、构建及 1 项集成测试全部通过。
 
 测试对 fixed 和 dynamic 各创建一个 4,097 扇区的镜像。连续读取 LBA 4095 和 4096，分别核对 0x11 和 0x22，再用 0x4D 覆盖两个扇区并另存。重新打开副本后，两个扇区均为 0x4D，原镜像仍保留原值。
 

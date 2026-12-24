@@ -1,6 +1,8 @@
 # 变更记录
 
-## 0.2.0 · 源码版
+## [0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) · 2026-12-24
+
+已正式发布至 Mooncakes。运行 `moon add Ryan-1125/moonvhd@0.2.0` 安装。独立项目通过两项集成测试，覆盖新增接口与原有跨块读写。
 
 - 新增 info、check、compact 命令和对应的 Disk 方法。支持 JSON 元数据、已分配扇区检查和动态磁盘全零块回收。
 - 拒绝指向逻辑容量之外的已分配 BAT 项，位图冲突错误附带 LBA。
