@@ -2,7 +2,22 @@
 
 用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
 
-## 动态镜像布局兼容性（0.2.1）
+## 镜像转换、比较与扩容（0.3.0）
+
+GitHub 源码提供以下命令。先运行下文场景 1 创建 4 MiB 的 demo.vhd。
+
+```sh
+moon run cmd --target native -- convert demo.vhd fixed copy.vhd
+moon run cmd --target native -- compare demo.vhd copy.vhd
+moon run cmd --target native -- expand demo.vhd 16384 larger.vhd
+moon run cmd --target native -- compare demo.vhd larger.vhd
+```
+
+- **convert** 直接在 fixed 和 dynamic 之间转换。第二个参数指定目标格式，`Disk::convert` 将结果写入独立输出。
+- **compare** 按逻辑扇区比较镜像。上例第一次输出 `identical`，第二次输出 `first difference at LBA 8192`。比较成功时退出码为 0，读取或解析失败时为 1。`Disk::first_difference` 返回首个差异 LBA，内容与容量均一致时返回 None。
+- **expand** 将虚拟磁盘扩展至指定的总扇区数。上例将 4 MiB 扩到 8 MiB，保留原有扇区及分区表内容，新增区域读回全零。`Disk::expand` 的容量参数使用字节，按 512 字节对齐。
+
+## 动态镜像布局兼容性
 
 读取器从 footer 的 Data Offset 定位动态头，从动态头的 Table Offset 定位块分配表（BAT），再从 BAT 的绝对扇区号定位块位图和数据。BAT 可以位于动态头之前或之后，数据块也可以位于两者之前或之间。各区域可相邻或留有间隙，必须按扇区对齐、位于首尾 footer 之间且互不重叠。校验范围包括 BAT 填充与块位图。另存时重建布局，保留逻辑扇区内容。
 
@@ -27,7 +42,7 @@ moon run cmd --target native -- check smaller.vhd
 ```
 
 - **info** 对应 `Disk::info()`，只读元数据并输出 JSON。format 和 uuid 标识类型与镜像，virtual_size、file_size、block_size 分别表示逻辑容量、文件长度和块大小，单位为字节。动态镜像的块分配率为 allocated_blocks / total_blocks。固定镜像的块大小及两个块计数均为 0。
-- **check** 对应 `Disk::check()`。打开时验证元数据及 BAT，之后每次读取最多 2 MiB，扫描逻辑范围内已分配的数据，跳过空洞。位图标空但内容非零时报告 LBA。成功打印 OK，失败返回非零退出码。VHD 没有逐扇区数据校验和，无法识别所有内容改写。
+- **check** 对应 `Disk::check()`。打开时验证元数据及 BAT，之后每次读取最多 2 MiB，扫描逻辑范围内已分配的数据，跳过空洞。位图标空但内容非零时报告 LBA。成功打印 OK，失败返回非零退出码。使用 compare 可进一步与基准镜像核对扇区内容。
 - **compact** 对应 `Disk::compact(write)`。将动态镜像按 2 MiB 重新分块到独立空输出，跳过全零块，保留逻辑容量并生成新 UUID。库返回输出字节数，CLI 拒绝覆盖已有文件。删除文件后残留的非零数据仍会保留。源块较小或已紧凑时，输出可能等大或更大。
 
 ### 性能基准与外部对照
@@ -40,7 +55,7 @@ Windows 本地一次实测中位数为 info 32.84 ms、check 53.52 ms、compact 
 
 ## 从 Mooncakes 安装
 
-[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。上述布局修复请使用 GitHub 0.2.1 源码。安装 0.2.0 时，在使用该库的项目根目录运行以下命令。
+[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。灵活布局与新增命令见 GitHub 0.3.0 源码。安装 0.2.0 时，在使用该库的项目根目录运行以下命令。
 
 ```sh
 moon add Ryan-1125/moonvhd@0.2.0
@@ -136,11 +151,11 @@ fn sector(image : Bytes, lba : Int64) -> Bytes raise {
 - `create_disk` 接收 RAW 字节长度、格式、读取及写入回调。写入回调须支持随机定位，每次完整写入或抛错。
 - `Disk::write_sectors` 重建同类型镜像并生成新 UUID。两种写入接口均要求独立空输出，返回物理长度，失败后丢弃输出。详见[公开接口](pkg.generated.mbti)和[测试](disk_wbtest.mbt)。
 
-## 支持范围
+## 数据格式与操作参数
 
 - 非空、512 字节对齐，容量上限 2 TiB 减 512 字节。单次库读取 1 至 4096 扇区。CLI 分批导出，patch 输入最多 16 MiB。稀疏镜像展开时请预留完整逻辑容量。
 - 动态块大小为 512 字节至 32 MiB 的二次幂，写出固定使用 2 MiB。BAT 最多 16 MiB，偏移排序另需内存。要求首尾 footer 一致，读取遇到位图标空但存在非零数据时返回错误。
-- 不支持 VHDX、差分父链、保存状态、511 字节 footer 或文件系统解析。修改会遍历整个逻辑磁盘，不保留原始布局和自定义元数据。
-- 格式逻辑由 MoonBit 实现。native CLI 的 [C 适配层](cmd/files.c) 负责文件操作和失败退出。请使用可信本地目录。临时文件名为目标名追加 .moonvhd.tmp，刷新并检查长度和 VHD 元数据后关闭发布。Unix 需要硬链接支持。意外中断可能遗留临时文件，不提供断电持久性保证。
+- 镜像修改采用独立输出，按逻辑扇区生成新布局和 UUID，保留源文件。
+- 格式逻辑由 MoonBit 实现。native CLI 的 [C 适配层](cmd/files.c) 负责文件操作和失败退出。请使用可信本地目录。临时文件名为目标名追加 .moonvhd.tmp，刷新并检查长度和 VHD 元数据后关闭发布。Unix 需要硬链接支持。意外中断后请先核对临时文件再重试。
 
 [调研、参考范围与验证状态](PLAN.md) · [变更记录](CHANGELOG.md) · [Apache-2.0 许可证](LICENSE)

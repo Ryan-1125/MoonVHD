@@ -292,3 +292,26 @@ test "reject BAT and data overlap with metadata in either order" {
     )
   }
 }
+
+///|
+test "grow across partial final block with zero fill" {
+  for format in [Fixed, Dynamic] {
+    let input : FixedArray[Byte] = FixedArray::make(2100224, 0)
+    let n = create_disk(512, format, (_, len) => Bytes::make(len, 9), (p, b) => {
+      input.blit_from_bytes(p.to_int(), b, 0, b.length())
+    })
+    let disk = open_disk(n, (p, len) => {
+      Bytes::makei(len, i => input[p.to_int() + i])
+    })
+    let out : FixedArray[Byte] = FixedArray::make(2100224, 0)
+    let size = disk.expand(2097664, (p, b) => {
+      out.blit_from_bytes(p.to_int(), b, 0, b.length())
+    })
+    let grown = open_disk(size, (p, len) => {
+      Bytes::makei(len, i => out[p.to_int() + i])
+    })
+    assert_eq(grown.first_difference(disk), Some(1L))
+    assert_eq(grown.read_sectors(0, 1), Bytes::make(512, 9))
+    assert_eq(grown.read_sectors(1, 4096), Bytes::make(2097152, 0))
+  }
+}

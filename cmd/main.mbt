@@ -72,6 +72,12 @@ fn convert(a : Array[String], size : Int64) -> Int64 raise {
     )
   }
   let disk = @moonvhd.open_disk(size, source)
+  if op == "expand" {
+    return disk.expand(decimal(a[3]) * 512, save)
+  }
+  if op == "convert" {
+    return disk.convert(if a[3] == "fixed" { Fixed } else { Dynamic }, save)
+  }
   if op == "compact" {
     return disk.compact(save)
   }
@@ -99,15 +105,35 @@ fn convert(a : Array[String], size : Int64) -> Int64 raise {
 ///|
 fn run(a : Array[String]) -> Unit raise {
   let inspect = a.length() == 3 && ["info", "check"].contains(a[1])
+  let compare = a.length() == 4 && a[1] == "compare"
   guard inspect ||
+    compare ||
+    (
+      a.length() == 5 &&
+      (
+        a[1] == "expand" ||
+        (a[1] == "convert" && ["fixed", "dynamic"].contains(a[3]))
+      )
+    ) ||
     (a.length() == 4 && ["fixed", "dynamic", "raw", "compact"].contains(a[1])) ||
     (a.length() == 6 && ["patch", "read"].contains(a[1])) else {
     fail(
-      "usage: (info|check) IN | (fixed|dynamic|raw|compact) IN OUT | read IN LBA COUNT OUT | patch IN LBA FILE OUT",
+      "usage: compare A B | expand IN NEW_SECTORS OUT | convert IN (fixed|dynamic) OUT | (info|check) IN | (fixed|dynamic|raw|compact) IN OUT | read IN LBA COUNT OUT | patch IN LBA FILE OUT",
     )
   }
   let size = open_file(0, path(a[2]))
   guard size >= 0 else { fail("cannot open input") }
+  if compare {
+    let other = open_file(1, path(a[3]))
+    guard other >= 0 else { fail("cannot open second input") }
+    let left = @moonvhd.open_disk(size, (p, n) => load(0, p, n))
+    let right = @moonvhd.open_disk(other, (p, n) => load(1, p, n))
+    match left.first_difference(right) {
+      None => println("identical")
+      Some(lba) => println("first difference at LBA \{lba}")
+    }
+    return
+  }
   if inspect {
     let disk = @moonvhd.open_disk(size, (p, n) => load(0, p, n))
     if a[1] == "check" {

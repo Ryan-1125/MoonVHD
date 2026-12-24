@@ -23,6 +23,9 @@ pub struct Disk {
 }
 pub fn Disk::check(Self) -> Unit raise
 pub fn Disk::compact(Self, (Int64, Bytes) -> Unit raise) -> Int64 raise
+pub fn Disk::convert(Self, Format, (Int64, Bytes) -> Unit raise) -> Int64 raise
+pub fn Disk::expand(Self, Int64, (Int64, Bytes) -> Unit raise) -> Int64 raise
+pub fn Disk::first_difference(Self, Self) -> Int64? raise
 pub fn Disk::info(Self) -> DiskInfo
 pub fn Disk::read_sectors(Self, Int64, Int32) -> Bytes raise
 pub fn Disk::write_sectors(Self, Int64, Bytes, (Int64, Bytes) -> Unit raise) -> Int64 raise

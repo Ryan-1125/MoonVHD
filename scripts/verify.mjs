@@ -252,6 +252,22 @@ try {
     reject("patch", src, "32767", "patch.bin", "bad.vhd");
     write("short.vhd", before.subarray(0,-512));
     reject("raw", "short.vhd", "bad.raw");
+    const converted = mode + "-converted.vhd";
+    const target = mode === "fixed" ? "dynamic" : "fixed";
+    cli("convert", src, target, converted);
+    assert.equal(JSON.parse(cli("info", converted)).format, target);
+    assert.equal(cli("compare", src, converted).trim(), "identical");
+    assert.equal(cli("compare", src, out).trim(), "first difference at LBA 4095");
+    const larger = mode + "-expanded.vhd";
+    cli("expand", src, "32769", larger);
+    assert.equal(cli("compare", src, larger).trim(), "first difference at LBA 32768");
+    cli("read", larger, "32768", "1", mode + "-tail.bin");
+    compare(mode + "-tail.bin", Buffer.alloc(512));
+    reject("expand", src, "32767", "shrink.vhd");
+    if (qemu) {
+      qemuDecode(converted, raw);
+      qemuDecode(larger, Buffer.concat([raw, Buffer.alloc(512)]));
+    }
     outputTests(src, before);
     if (mode === "dynamic") {
       layoutTests(before, raw, expected);

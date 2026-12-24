@@ -69,21 +69,97 @@ pub fn Disk::compact(
   guard self.format is Dynamic else {
     raise Invalid("compact requires a dynamic VHD")
   }
+  self.convert(Dynamic, write)
+}
+
+///|
+fn Disk::hole(self : Disk, p : Int64, n : Int32) -> Bool {
+  if p >= self.size {
+    return true
+  }
+  if self.format is Fixed {
+    return false
+  }
+  let unit = self.block.to_int64()
+  let last = ((self.size.min(p + n.to_int64()) - 1) / unit).to_int()
+  for i in (p / unit).to_int()..<=last {
+    if number(self.table, 4 * i, 4) != 4294967295L {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Convert directly to another VHD format in a fresh output.
+pub fn Disk::convert(
+  self : Disk,
+  target : Format,
+  write : (Int64, Bytes) -> Unit raise,
+) -> Int64 raise {
   encode(
     self.size,
-    Dynamic,
+    target,
     (p, n) => self.read_sectors(p / 512, n / 512),
     write,
+    (p, n) => self.hole(p, n),
+  )
+}
+
+///|
+/// Grow to a sector-aligned byte size; the new address range reads as zero.
+pub fn Disk::expand(
+  self : Disk,
+  size : Int64,
+  write : (Int64, Bytes) -> Unit raise,
+) -> Int64 raise {
+  guard size > self.size else {
+    raise Invalid("new capacity must exceed current capacity")
+  }
+  encode(
+    size,
+    self.format,
     (p, n) => {
-      let unit = self.block.to_int64()
-      let first = (p / unit).to_int()
-      let last = ((p + n.to_int64() - 1) / unit).to_int()
-      for i in first..<=last {
-        if number(self.table, 4 * i, 4) != 4294967295L {
-          return false
+      if p >= self.size {
+        return Bytes::make(n, 0)
+      }
+      let used = (self.size - p).min(n.to_int64()).to_int()
+      let data = self.read_sectors(p / 512, used / 512)
+      if used == n {
+        return data
+      }
+      let buf : FixedArray[Byte] = FixedArray::make(n, 0)
+      buf.blit_from_bytes(0, data, 0, used)
+      Bytes::from_array(buf)
+    },
+    write,
+    (p, n) => self.hole(p, n),
+  )
+}
+
+///|
+/// First differing LBA, including the first sector present on only one disk.
+pub fn Disk::first_difference(self : Disk, other : Disk) -> Int64? raise {
+  let limit = self.size.min(other.size)
+  let mut pos = 0L
+  while pos < limit {
+    let n = (limit - pos).min(2097152).to_int()
+    if !(self.hole(pos, n) && other.hole(pos, n)) {
+      let a = self.read_sectors(pos / 512, n / 512)
+      let b = other.read_sectors(pos / 512, n / 512)
+      if a != b {
+        for i in 0..<n {
+          if a[i] != b[i] {
+            return Some((pos + i.to_int64()) / 512)
+          }
         }
       }
-      true
-    },
-  )
+    }
+    pos += n.to_int64()
+  }
+  if self.size == other.size {
+    None
+  } else {
+    Some(limit / 512)
+  }
 }
