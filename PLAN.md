@@ -32,6 +32,12 @@
 
 [大文件测试](scripts/physical.mjs) 逐块写入 4 GiB + 2 MiB + 1536 字节 RAW。fixed 文件为 4297066496 字节，高位标记在偏移 4297064960。dynamic 文件为 4300221952 字节，高位标记在偏移 4298124800。两类镜像均通过跨界读取、末尾数据、低位数据及 QEMU 11.2.0 全盘比较。动态镜像创建的七个写入阶段分别注入短写错误，验证立即停止。导出至 14 MiB 后遇到位图损坏时，验证临时输出被清理。
 
+### Mooncakes 0.3.0 发布验证
+
+[Ryan-1125/moonvhd 0.3.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 的安装命令为 `moon add Ryan-1125/moonvhd@0.3.0`。运行 `node scripts/registry.mjs`，在仓库外创建新项目并安装指定版本。测试按 BHD、BDH、HDB、DBH、DHB、HBD 排列动态头 H、块分配表 B 和数据区 D，每份样本均包含两个已分配扇区和一个稀疏扇区。对每种排列检查数据、转换为固定镜像、比较逻辑内容，再扩容并核对首个差异扇区和补零结果。
+
+2026-12-24 发布后，Windows 独立项目实际下载 0.3.0，native 检查和构建成功，三项集成测试全部通过。六种布局均逐项通过，含 BAT 在动态头之前的 BHD、BDH、DBH。扩容测试的首个差异为 LBA 3，新增扇区全部为零。
+
 ### Mooncakes 0.2.0 发布验证
 
 [Ryan-1125/moonvhd 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 的安装命令为 `moon add Ryan-1125/moonvhd@0.2.0`。运行 [独立项目测试](scripts/registry.mjs) 可验证跨块读写、镜像信息、损坏检测和全零块回收。[源码 CI](https://github.com/Ryan-1125/MoonVHD/actions/runs/51390843107) 已通过 13 项测试、QEMU 互操作、性能基准和大文件验证。

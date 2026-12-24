@@ -30,9 +30,9 @@ node scripts/verify.mjs --qemu
 
 [单元测试](disk_wbtest.mbt) 覆盖 BAT 位于动态头之前、129 个表项跨两扇区、间隙与非法交叠。[对照测试](scripts/verify.mjs) 将动态头 H、BAT B 和数据区 D 排列为 BHD、BDH、HDB、DBH、DHB、HBD，逐一重算偏移和校验和，分别使用 MoonVHD 与 QEMU 解包并与 16 MiB RAW 逐字节比较。BHD 样本的 BAT、动态头、数据区依次从字节 512、1024、2048 开始，另验证跨块修改与压缩另存。
 
-## 0.2.0 镜像管理
+## 镜像管理
 
-以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。使用库时可直接安装 Mooncakes 0.2.0。
+以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。使用库时可直接安装 Mooncakes 0.3.0。
 
 ```sh
 moon run cmd --target native -- info demo.vhd
@@ -55,15 +55,15 @@ Windows 本地一次实测中位数为 info 32.84 ms、check 53.52 ms、compact 
 
 ## 从 Mooncakes 安装
 
-[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。灵活布局与新增命令见 GitHub 0.3.0 源码。安装 0.2.0 时，在使用该库的项目根目录运行以下命令。
+[MoonVHD 0.3.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。
 
 ```sh
-moon add Ryan-1125/moonvhd@0.2.0
+moon add Ryan-1125/moonvhd@0.3.0
 ```
 
 在调用包的 `moon.pkg` 中添加 `import { "Ryan-1125/moonvhd" }`，即可通过 `@moonvhd` 调用[库接口](#库接口)。
 
-运行 `node scripts/registry.mjs` 可在独立临时项目中从 Mooncakes 安装该版本，执行 native 检查、构建和集成测试。0.2.0 发布后两项测试均通过，覆盖 info、check、compact，并分别创建 fixed 和 dynamic 镜像，跨块读取并替换两个扇区，重新打开副本后确认补丁生效，原镜像数据保持不变。
+运行 `node scripts/registry.mjs` 可在独立临时项目中从 Mooncakes 安装该版本，执行 native 检查、构建和集成测试。0.3.0 正式版三项测试全部通过，覆盖六种动态布局、compare、convert、expand、info、check、compact，并分别创建 fixed 和 dynamic 镜像，跨块读取并替换两个扇区，重新打开副本后确认补丁生效，原镜像数据保持不变。
 
 ## 从源码运行
 

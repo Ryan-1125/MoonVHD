@@ -37,11 +37,15 @@ test "registry fixed and dynamic cross-block roundtrip and patch" {
 ///|
 test "published info, check and compact" {
   let input : FixedArray[Byte] = FixedArray::make(2100224, 0)
-  let n = @moonvhd.create_disk(2097152, Dynamic,
+  let n = @moonvhd.create_disk(
+    2097152,
+    Dynamic,
     (_, len) => Bytes::makei(len, i => if i == 0 { 1 } else { 0 }),
-    (p, b) => input.blit_from_bytes(p.to_int(), b, 0, b.length()))
-  let source : (Int64, Int) -> Bytes raise = (p, len) =>
+    (p, b) => input.blit_from_bytes(p.to_int(), b, 0, b.length()),
+  )
+  let source : (Int64, Int32) -> Bytes raise = (p, len) => {
     Bytes::makei(len, i => input[p.to_int() + i])
+  }
   // Leave the allocated sector marked present after zeroing its contents.
   input[2560] = 0
   let disk = @moonvhd.open_disk(n, source)
@@ -49,10 +53,13 @@ test "published info, check and compact" {
   assert_eq(disk.info().allocated_blocks, 1)
   assert_eq(disk.info().file_size, 2100224L)
   let out : FixedArray[Byte] = FixedArray::make(2560, 0)
-  let len = disk.compact((p, b) => out.blit_from_bytes(p.to_int(), b, 0, b.length()))
+  let len = disk.compact((p, b) => {
+    out.blit_from_bytes(p.to_int(), b, 0, b.length())
+  })
   assert_eq(len, 2560L)
-  let copy = @moonvhd.open_disk(len, (p, count) =>
-    Bytes::makei(count, i => out[p.to_int() + i]))
+  let copy = @moonvhd.open_disk(len, (p, count) => {
+    Bytes::makei(count, i => out[p.to_int() + i])
+  })
   copy.check()
   assert_eq(copy.info().allocated_blocks, 0)
   assert_eq(copy.size, disk.size)
@@ -61,4 +68,102 @@ test "published info, check and compact" {
   input[3072] = 1
   let damaged = @moonvhd.open_disk(n, source)
   assert_true((Some(damaged.check()) catch { _ => None }) is None)
+}
+
+///|
+fn write32(buf : FixedArray[Byte], p : Int32, value : Int32) -> Unit {
+  for i in 0..<4 {
+    buf[p + i] = (value >> (24 - 8 * i)).to_byte()
+  }
+}
+
+///|
+fn checksum(
+  buf : FixedArray[Byte],
+  base : Int32,
+  len : Int32,
+  field : Int32,
+) -> Unit {
+  write32(buf, base + field, 0)
+  let mut sum = 0
+  for i in 0..<len {
+    sum += buf[base + i].to_int()
+  }
+  write32(buf, base + field, -1 - sum)
+}
+
+///|
+fn open_image(buf : FixedArray[Byte], length : Int64) -> @moonvhd.Disk raise {
+  @moonvhd.open_disk(length, (p, n) => Bytes::makei(n, i => buf[p.to_int() + i]))
+}
+
+///|
+test "published six layouts, compare, convert and expand" {
+  let seed : FixedArray[Byte] = FixedArray::make(2560, 0)
+  ignore(
+    @moonvhd.create_disk(1536, Dynamic, (_, n) => Bytes::make(n, 0), (p, b) => {
+      seed.blit_from_bytes(p.to_int(), b, 0, b.length())
+    }),
+  )
+  let template = Bytes::from_array(seed)
+  let expected = Bytes::makei(1536, i => {
+    if i < 512 {
+      17
+    } else if i < 1024 {
+      0
+    } else {
+      34
+    }
+  })
+  // H=2 sectors, B=1 sector, D=two bitmap/payload pairs around a sparse hole.
+  for
+    layout in [
+      ("BHD", 2, 1, 4),
+      ("BDH", 6, 1, 2),
+      ("HDB", 1, 7, 3),
+      ("DBH", 6, 5, 1),
+      ("DHB", 5, 7, 1),
+      ("HBD", 1, 3, 4),
+    ] {
+    let (order, hs, bs, ds) = layout
+    let h = hs * 512
+    let b = bs * 512
+    let d = ds * 512
+    let buf : FixedArray[Byte] = FixedArray::make(4608, 0)
+    buf.blit_from_bytes(0, template, 0, 512)
+    write32(buf, 20, h)
+    checksum(buf, 0, 512, 64)
+    for i in 0..<512 {
+      buf[4096 + i] = buf[i]
+    }
+    buf.blit_from_bytes(h, template, 512, 1024)
+    write32(buf, h + 20, b)
+    write32(buf, h + 28, 3)
+    write32(buf, h + 32, 512)
+    checksum(buf, h, 1024, 36)
+    buf.blit_from_bytes(b, template, 1536, 512)
+    write32(buf, b, ds)
+    write32(buf, b + 8, ds + 2)
+    buf[d] = 128
+    buf[d + 1024] = 128
+    buf.blit_from_bytes(d + 512, expected, 0, 512)
+    buf.blit_from_bytes(d + 1536, expected, 1024, 512)
+    let disk = open_image(buf, 4608)
+    disk.check()
+    assert_eq(disk.read_sectors(0, 3), expected)
+    let fixed : FixedArray[Byte] = FixedArray::make(2048, 0)
+    let len = disk.convert(Fixed, (p, v) => {
+      fixed.blit_from_bytes(p.to_int(), v, 0, v.length())
+    })
+    let copy = open_image(fixed, len)
+    assert_eq(copy.first_difference(disk), None)
+    let grown : FixedArray[Byte] = FixedArray::make(2100224, 0)
+    let size = disk.expand(2048, (p, v) => {
+      grown.blit_from_bytes(p.to_int(), v, 0, v.length())
+    })
+    let larger = open_image(grown, size)
+    assert_eq(larger.first_difference(copy), Some(3L))
+    assert_eq(larger.read_sectors(3, 1), Bytes::make(512, 0))
+    println("verified " + order)
+  }
 }

@@ -1,6 +1,8 @@
 # 变更记录
 
-## 0.3.0 · 源码版
+## [0.3.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) · 2026-12-24
+
+运行 `moon add Ryan-1125/moonvhd@0.3.0` 安装。本版包含 0.2.1 的布局修复，独立安装后的六种动态镜像布局验证全部通过。
 
 - 新增 compare、convert 和 expand，以及对应库 API。覆盖跨格式比较、首次差异定位、直接转换、扩容补零和 QEMU 解包验证。
 
