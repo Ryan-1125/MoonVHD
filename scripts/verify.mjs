@@ -113,6 +113,51 @@ function compare(name, expected) {
     assert.fail(name + " mismatch at LBA " + Math.floor(i / 512));
   }
 }
+// Rearrange the 16 MiB fixture independently of the MoonBit encoder.
+// H = sparse header, B = sector-padded BAT, D = bitmaps and payloads.
+function layoutTests(src, raw, patched) {
+  function seal(record, field) {
+    record.writeUInt32BE(0, field);
+    record.writeUInt32BE(~record.reduce((sum, byte) => sum + byte, 0) >>> 0, field);
+  }
+  for (const order of ["BHD", "BDH", "HDB", "DBH", "DHB", "HBD"]) {
+    const footer = Buffer.from(src.subarray(-512));
+    const parts = {
+      H: Buffer.from(src.subarray(512, 1536)),
+      B: Buffer.from(src.subarray(1536, 2048)),
+      D: src.subarray(2048, -512),
+    };
+    let pos = 512;
+    const offsets = {};
+    for (const key of order) {
+      offsets[key] = pos;
+      pos += parts[key].length;
+    }
+    footer.writeBigUInt64BE(BigInt(offsets.H), 16);
+    seal(footer, 64);
+    parts.H.writeBigUInt64BE(BigInt(offsets.B), 16);
+    seal(parts.H, 36);
+    for (let i = 0; i < 8; i++) {
+      const sector = parts.B.readUInt32BE(i * 4);
+      if (sector !== 0xffffffff) parts.B.writeUInt32BE(sector + offsets.D / 512 - 4, i * 4);
+    }
+    const name = order + ".vhd";
+    write(name, Buffer.concat([footer, ...Array.from(order, key => parts[key]), footer]));
+    if (qemu) qemuDecode(name, raw);
+    assert.equal(cli("check", name).trim(), "OK");
+    cli("raw", name, order + ".raw");
+    compare(order + ".raw", raw);
+    if (order === "BHD") {
+      cli("patch", name, "4095", "patch.bin", "layout-patch.vhd");
+      cli("compact", "layout-patch.vhd", "layout-compact.vhd");
+      cli("raw", "layout-compact.vhd", "layout-final.raw");
+      compare("layout-final.raw", patched);
+      if (qemu) qemuDecode("layout-compact.vhd", patched);
+    }
+    console.log(order, "header", offsets.H, "BAT", offsets.B, "data", offsets.D, "verified");
+  }
+}
+
 function damageTests(original) {
   function damage(name, change) {
     const bad = Buffer.from(original);
@@ -208,7 +253,10 @@ try {
     write("short.vhd", before.subarray(0,-512));
     reject("raw", "short.vhd", "bad.raw");
     outputTests(src, before);
-    if (mode === "dynamic") damageTests(before);
+    if (mode === "dynamic") {
+      layoutTests(before, raw, expected);
+      damageTests(before);
+    }
     if (qemu) checkQemu(mode, src, out, raw, expected);
     console.log(mode + ": 32768 sectors verified" + (qemu ? " with QEMU" : " locally"));
   }

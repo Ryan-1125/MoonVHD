@@ -113,11 +113,14 @@ pub fn open_disk(
   let unit = block.to_int64()
   let start = number(h, 16, 8)
   let bytes = (count + 127) / 128 * 512
+  // Metadata and data may occur in any order. Bound each interval
+  // before adding lengths, then allow touching but not overlapping ranges.
   guard count >= (size + unit - 1) / unit &&
     count <= 4194304 &&
-    start >= header + 1024 &&
+    start >= 512 &&
     start % 512 == 0 &&
-    start <= end - bytes else {
+    start <= end - bytes &&
+    (start + bytes <= header || start >= header + 1024) else {
     raise Invalid("BAT layout")
   }
   let table = exact(source, start, bytes.to_int())
@@ -128,8 +131,10 @@ pub fn open_disk(
     if sector != 4294967295L {
       let pos = sector * 512
       guard i.to_int64() * unit < size &&
-        pos >= start + bytes &&
-        pos <= end - span else {
+        pos >= 512 &&
+        pos <= end - span &&
+        (pos + span <= header || pos >= header + 1024) &&
+        (pos + span <= start || pos >= start + bytes) else {
         raise Invalid("BAT entry outside data")
       }
       offsets.push(pos)

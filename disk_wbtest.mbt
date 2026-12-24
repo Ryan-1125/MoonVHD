@@ -232,3 +232,63 @@ test "fixed check detects late short read" {
     is None,
   )
 }
+
+///|
+/// A 129-entry BAT occupies two sectors, including its padding.
+/// Place it immediately before the header, then leave a sector gap.
+fn bat_first(
+  header : Int32,
+  bat : Int32,
+  sector : Int32,
+) -> FixedArray[Byte] raise {
+  let f = footer(129L * 2097152, true).to_fixedarray()
+  put(f, 16, 8, header.to_int64())
+  put(f, 64, 4, 0)
+  let foot = seal(f, 64)
+  let h = sparse_header(129).to_fixedarray()
+  put(h, 16, 8, bat.to_int64())
+  put(h, 36, 4, 0)
+  let buf : FixedArray[Byte] = FixedArray::make(2097152 + 4096, 0)
+  buf.blit_from_bytes(0, foot, 0, 512)
+  buf.blit_from_bytes(buf.length() - 512, foot, 0, 512)
+  buf.blit_from_bytes(512, Bytes::make(1024, 255), 0, 1024)
+  put(buf, 512 + 128 * 4, 4, sector.to_int64())
+  buf.blit_from_bytes(header, seal(h, 36), 0, 1024)
+  buf[3072] = 128
+  buf[3584] = 42
+  buf
+}
+
+///|
+test "BAT before dynamic header with padding and a gap" {
+  let disk = parse(bat_first(1536, 512, 6))
+  assert_eq(disk.info().allocated_blocks, 1)
+  let pair = disk.read_sectors(128L * 4096 - 1, 2)
+  assert_eq(pair[0], 0)
+  assert_eq(pair[512], 42)
+  disk.check()
+}
+
+///|
+test "reject BAT and data overlap with metadata in either order" {
+  for bat in [0, 1024, 1536, 2048] {
+    let bad = bat_first(1536, bat, 6)
+    assert_true(
+      (Some(parse(bad)) catch {
+        Invalid("BAT layout") => None
+        e => raise e
+      })
+      is None,
+    )
+  }
+  for sector in [0, 1, 2, 3, 4, 7] {
+    let bad = bat_first(1536, 512, sector)
+    assert_true(
+      (Some(parse(bad)) catch {
+        Invalid("BAT entry outside data") => None
+        e => raise e
+      })
+      is None,
+    )
+  }
+}

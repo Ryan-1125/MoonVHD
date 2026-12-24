@@ -2,6 +2,19 @@
 
 用 MoonBit 读取和生成经典 fixed / dynamic VHD 镜像。可以把镜像接入自己的随机访问存储，也可以通过 CLI 转换 RAW、提取扇区、另存修改后的镜像。无需挂载或启动虚拟机。
 
+## 动态镜像布局兼容性（0.2.1）
+
+读取器从 footer 的 Data Offset 定位动态头，从动态头的 Table Offset 定位块分配表（BAT），再从 BAT 的绝对扇区号定位块位图和数据。BAT 可以位于动态头之前或之后，数据块也可以位于两者之前或之间。各区域可相邻或留有间隙，必须按扇区对齐、位于首尾 footer 之间且互不重叠。校验范围包括 BAT 填充与块位图。另存时重建布局，保留逻辑扇区内容。
+
+在本仓库运行以下命令复现。第二条需要 Node.js 和支持 VPC 的 qemu-img。
+
+```sh
+moon test --target native
+node scripts/verify.mjs --qemu
+```
+
+[单元测试](disk_wbtest.mbt) 覆盖 BAT 位于动态头之前、129 个表项跨两扇区、间隙与非法交叠。[对照测试](scripts/verify.mjs) 将动态头 H、BAT B 和数据区 D 排列为 BHD、BDH、HDB、DBH、DHB、HBD，逐一重算偏移和校验和，分别使用 MoonVHD 与 QEMU 解包并与 16 MiB RAW 逐字节比较。BHD 样本的 BAT、动态头、数据区依次从字节 512、1024、2048 开始，另验证跨块修改与压缩另存。
+
 ## 0.2.0 镜像管理
 
 以下命令使用 GitHub 源码版。可先按下文场景 1 生成 demo.vhd。使用库时可直接安装 Mooncakes 0.2.0。
@@ -27,7 +40,7 @@ Windows 本地一次实测中位数为 info 32.84 ms、check 53.52 ms、compact 
 
 ## 从 Mooncakes 安装
 
-[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。在使用该库的项目根目录运行以下命令。
+[MoonVHD 0.2.0](https://mooncakes.io/docs/Ryan-1125/moonvhd) 已正式发布。上述布局修复请使用 GitHub 0.2.1 源码。安装 0.2.0 时，在使用该库的项目根目录运行以下命令。
 
 ```sh
 moon add Ryan-1125/moonvhd@0.2.0
@@ -126,7 +139,7 @@ fn sector(image : Bytes, lba : Int64) -> Bytes raise {
 ## 支持范围
 
 - 非空、512 字节对齐，容量上限 2 TiB 减 512 字节。单次库读取 1 至 4096 扇区。CLI 分批导出，patch 输入最多 16 MiB。稀疏镜像展开时请预留完整逻辑容量。
-- 动态块大小为 512 字节至 32 MiB 的二次幂，写出固定使用 2 MiB。BAT 最多 16 MiB，偏移排序另需内存。严格要求首尾 footer 一致、常规元数据顺序，读取遇到位图标空但存在非零数据时返回错误。
+- 动态块大小为 512 字节至 32 MiB 的二次幂，写出固定使用 2 MiB。BAT 最多 16 MiB，偏移排序另需内存。要求首尾 footer 一致，读取遇到位图标空但存在非零数据时返回错误。
 - 不支持 VHDX、差分父链、保存状态、511 字节 footer 或文件系统解析。修改会遍历整个逻辑磁盘，不保留原始布局和自定义元数据。
 - 格式逻辑由 MoonBit 实现。native CLI 的 [C 适配层](cmd/files.c) 负责文件操作和失败退出。请使用可信本地目录。临时文件名为目标名追加 .moonvhd.tmp，刷新并检查长度和 VHD 元数据后关闭发布。Unix 需要硬链接支持。意外中断可能遗留临时文件，不提供断电持久性保证。
 
